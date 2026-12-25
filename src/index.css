@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+:root {
+  /* Light Mode (Default — Desk Lamp OFF) */
+  --bg-canvas: #faf8f5;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f3f0ea;
+  --bg-diorama-top: #ede6da;
+  --bg-diorama-bottom: #f8f5ef;
+  --desk-clay: #f5ede0;
+  --brand-primary: #2f5d50;
+  --brand-text: #2f5d50;
+  --brand-accent: #e07a5f;
+
+  /* Semantic Colors */
+  --color-success: #10b981;
+  --color-warning: #eab308;
+  --color-danger: #ef4444;
+  --color-info: #3b82f6;
+
+  /* Text & Border Neutrals */
+  --text-primary: #1e293b;
+  --text-secondary: #526071;
+  --border-subtle: #e7e5e4;
+}
+
+:root[data-theme="dark"],
+:root.dark {
+  /* Dark Mode (Desk Lamp ON — Deep Pine Charcoal, high-contrast text) */
+  --bg-canvas: #121716;
+  --bg-surface: #1c2522;
+  --bg-surface-muted: #26322e;
+  --bg-diorama-top: #101614;
+  --bg-diorama-bottom: #18211e;
+  --desk-clay: #d8ccb8;
+  --brand-primary: #2f5d50;
+  --brand-text: #7fd6b2;
+  --brand-accent: #eb8c72;
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --border-subtle: #33423d;
+}
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 220ms ease-out, color 220ms ease-out;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Ensure form controls always follow active theme contrast cleanly */
+  input,
+  select,
+  textarea {
+    color: var(--text-primary);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-secondary);
+    opacity: 0.72;
+  }
+
+  option {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+  }
+}
+
+/* High-contrast Dark Mode harmonization for soft neutral & semantic pills/cards */
+:root[data-theme="dark"] .bg-stone-50,
+:root[data-theme="dark"] .bg-stone-50\/70,
+:root[data-theme="dark"] .bg-stone-100,
+:root[data-theme="dark"] .bg-stone-200,
+:root[data-theme="dark"] .bg-stone-200\/70 {
+  background-color: var(--bg-surface-muted);
+}
+
+:root[data-theme="dark"] .text-\[var\(--brand-primary\)\] {
+  color: var(--brand-text);
+}
+
+:root[data-theme="dark"] .bg-amber-50,
+:root[data-theme="dark"] .bg-amber-50\/70,
+:root[data-theme="dark"] .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.18);
+}
+
+:root[data-theme="dark"] .text-amber-800,
+:root[data-theme="dark"] .text-amber-900,
+:root[data-theme="dark"] .text-amber-700 {
+  color: #fde68a;
+}
+
+:root[data-theme="dark"] .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.18);
+}
+
+:root[data-theme="dark"] .text-emerald-700,
+:root[data-theme="dark"] .text-emerald-900 {
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .bg-red-50,
+:root[data-theme="dark"] .bg-red-50\/50 {
+  background-color: rgba(239, 68, 68, 0.18);
+}
+
+:root[data-theme="dark"] .text-red-600,
+:root[data-theme="dark"] .text-red-700,
+:root[data-theme="dark"] .text-red-900 {
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .border-red-200 {
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+:root[data-theme="dark"] .bg-sky-50 {
+  background-color: rgba(59, 130, 246, 0.18);
+}
+
+:root[data-theme="dark"] .text-sky-700 {
+  color: #93c5fd;
+}
