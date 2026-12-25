@@ -59,6 +59,16 @@ export interface CreateTransactionInput {
   transactedAt?: string | null;
 }
 
+export interface UpdateTransactionInput {
+  id: string;
+  walletId: string;
+  toWalletId?: string | null;
+  categoryId?: string | null;
+  type: TransactionType;
+  amount: number;
+  note?: string | null;
+}
+
 export interface SavingGoal {
   id: string;
   name: string;

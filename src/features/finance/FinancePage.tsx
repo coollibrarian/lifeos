@@ -23,12 +23,16 @@ import { BottomSheet } from '@/components/ui/BottomSheet';
 import {
   allocateSavingGoal,
   createTransaction,
+  deleteSavingGoal,
+  deleteTransaction,
+  deleteWallet,
   isTauriRuntime,
   listFinanceCategories,
   listPersonalItems,
   listSavingGoals,
   listTransactions,
   listWallets,
+  updateTransaction,
   upsertFinanceCategory,
   upsertSavingGoal,
   upsertWallet,
@@ -36,6 +40,7 @@ import {
 import { cn } from '@/lib/cn';
 import { clampRatio, formatIdr } from '@/utils/format';
 import { CategoryBreakdownBar, type CategorySlice } from './CategoryBreakdownBar';
+import { CashflowChart } from './CashflowChart';
 import {
   CATEGORY_COLOR_OPTIONS,
   CATEGORY_ICON_OPTIONS,
@@ -48,6 +53,7 @@ import type {
   Transaction,
   TransactionType,
   Wallet,
+  WalletType,
 } from '@/types';
 
 interface FinancePageProps {
@@ -261,7 +267,12 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const [txToWalletId, setTxToWalletId] = useState(MOCK_WALLETS[1]?.id ?? '');
 
   // Wallet / Goal / Allocation / Budget form state
+  const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
+  const [deletingWallet, setDeletingWallet] = useState<Wallet | null>(null);
+  const [editingGoal, setEditingGoal] = useState<SavingGoal | null>(null);
+  const [deletingGoal, setDeletingGoal] = useState<SavingGoal | null>(null);
   const [walletName, setWalletName] = useState('');
+  const [walletType, setWalletType] = useState<WalletType>('ewallet');
   const [walletInitial, setWalletInitial] = useState('');
   const [goalName, setGoalName] = useState('');
   const [goalTarget, setGoalTarget] = useState('');
@@ -272,14 +283,14 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const maskIdr = (amount: number, compact = false) =>
     hideNumbers ? 'Rp ••••••' : compact ? formatCompactIdr(amount) : formatIdr(amount);
 
-  const loadData = async (monthPrefix: string) => {
+  const loadData = async () => {
     if (!isTauriRuntime()) return;
     try {
       const [w, c, g, t, items] = await Promise.all([
         listWallets(),
         listFinanceCategories(),
         listSavingGoals(),
-        listTransactions(monthPrefix),
+        listTransactions(),
         listPersonalItems('wishlist'),
       ]);
       setWallets(w);
@@ -291,12 +302,12 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         setTxWalletId(w[0].id);
       }
     } catch {
-      onToast('Gagal memuat data keuangan lokal.', 'error');
+      onToast('Failed to load local finance data.', 'error');
     }
   };
 
   useEffect(() => {
-    void loadData(selectedMonth);
+    void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMonth]);
 
@@ -462,25 +473,45 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       return;
     }
 
-    if (editingTx && !isTauriRuntime()) {
-      setTransactions((prev) =>
-        prev.map((row) =>
-          row.id === editingTx.id
-            ? {
-                ...row,
-                type: txType,
-                amount: parsedAmount,
-                note: txNote.trim() || null,
-                walletId: txWalletId,
-                toWalletId: txType === 'transfer' ? txToWalletId : null,
-                categoryId: txType === 'transfer' ? null : txCategoryId || null,
-              }
-            : row,
-        ),
-      );
+    if (editingTx) {
+      if (isTauriRuntime()) {
+        try {
+          await updateTransaction({
+            id: editingTx.id,
+            walletId: txWalletId,
+            toWalletId: txType === 'transfer' ? txToWalletId : null,
+            categoryId: txType === 'transfer' ? null : txCategoryId || null,
+            type: txType,
+            amount: parsedAmount,
+            note: txNote.trim() || null,
+          });
+          await loadData();
+          onDataChanged();
+        } catch {
+          onToast('Failed to update transaction.', 'error');
+          return;
+        }
+      } else {
+        setTransactions((prev) =>
+          prev.map((row) =>
+            row.id === editingTx.id
+              ? {
+                  ...row,
+                  type: txType,
+                  amount: parsedAmount,
+                  note: txNote.trim() || null,
+                  walletId: txWalletId,
+                  toWalletId: txType === 'transfer' ? txToWalletId : null,
+                  categoryId: txType === 'transfer' ? null : txCategoryId || null,
+                }
+              : row,
+          ),
+        );
+        onDataChanged();
+      }
       setIsTxSheetOpen(false);
       setEditingTx(null);
-      onToast('Transaksi diperbarui.', 'success');
+      onToast('Transaction updated.', 'success');
       return;
     }
 
@@ -494,7 +525,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           amount: parsedAmount,
           note: txNote.trim() || null,
         });
-        await loadData(selectedMonth);
+        await loadData();
         onDataChanged();
       } catch {
         onToast('Gagal menyimpan transaksi.', 'error');
@@ -538,16 +569,44 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
     onToast('Transaksi berhasil dicatat.', 'success');
   };
 
-  const handleDeleteMockTx = (txId: string) => {
-    setTransactions((prev) => prev.filter((row) => row.id !== txId));
+  const handleDeleteTx = async (txId: string) => {
+    if (isTauriRuntime()) {
+      try {
+        await deleteTransaction(txId);
+        await loadData();
+        onDataChanged();
+      } catch {
+        onToast('Failed to delete transaction.', 'error');
+        return;
+      }
+    } else {
+      setTransactions((prev) => prev.filter((row) => row.id !== txId));
+      onDataChanged();
+    }
     setIsTxSheetOpen(false);
     setEditingTx(null);
-    onToast('Transaksi dihapus dari pratinjau.', 'info');
+    onToast('Transaction deleted.', 'info');
+  };
+
+  const openAddWalletSheet = () => {
+    setEditingWallet(null);
+    setWalletName('');
+    setWalletType('ewallet');
+    setWalletInitial('');
+    setIsWalletSheetOpen(true);
+  };
+
+  const openEditWalletSheet = (wallet: Wallet) => {
+    setEditingWallet(wallet);
+    setWalletName(wallet.name);
+    setWalletType(wallet.type);
+    setWalletInitial(String(wallet.initialBalance));
+    setIsWalletSheetOpen(true);
   };
 
   const handleSaveWallet = async () => {
     if (!walletName.trim()) {
-      onToast('Nama dompet wajib diisi.', 'error');
+      onToast('Wallet name is required.', 'error');
       return;
     }
     const initial = Number.parseInt(walletInitial.replace(/\D/g, ''), 10) || 0;
@@ -555,24 +614,41 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
     if (isTauriRuntime()) {
       try {
         await upsertWallet({
+          id: editingWallet?.id,
           name: walletName.trim(),
-          type: 'ewallet',
+          type: walletType,
           initialBalance: initial,
-          isArchived: false,
+          isArchived: editingWallet?.isArchived ?? false,
         });
-        await loadData(selectedMonth);
+        await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal menyimpan dompet baru.', 'error');
+        onToast('Failed to save wallet.', 'error');
         return;
       }
+    } else if (editingWallet) {
+      setWallets((prev) =>
+        prev.map((w) => {
+          if (w.id !== editingWallet.id) return w;
+          const delta = initial - w.initialBalance;
+          return {
+            ...w,
+            name: walletName.trim(),
+            type: walletType,
+            initialBalance: initial,
+            currentBalance: w.currentBalance + delta,
+            updatedAt: new Date().toISOString(),
+          };
+        }),
+      );
+      onDataChanged();
     } else {
       setWallets((prev) => [
         ...prev,
         {
           id: `w-${Date.now()}`,
           name: walletName.trim(),
-          type: 'ewallet',
+          type: walletType,
           initialBalance: initial,
           currentBalance: initial,
           isArchived: false,
@@ -582,32 +658,90 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       ]);
       onDataChanged();
     }
+    setEditingWallet(null);
     setWalletName('');
     setWalletInitial('');
     setIsWalletSheetOpen(false);
-    onToast('Dompet baru ditambahkan.', 'success');
+    onToast(editingWallet ? 'Wallet updated.' : 'Wallet added.', 'success');
+  };
+
+  const handleConfirmDeleteWallet = async () => {
+    if (!deletingWallet) return;
+    if (isTauriRuntime()) {
+      try {
+        await deleteWallet(deletingWallet.id);
+        await loadData();
+        onDataChanged();
+      } catch {
+        onToast('Failed to delete wallet.', 'error');
+        return;
+      }
+    } else {
+      setWallets((prev) => prev.filter((w) => w.id !== deletingWallet.id));
+      setTransactions((prev) =>
+        prev.filter((t) => t.walletId !== deletingWallet.id && t.toWalletId !== deletingWallet.id),
+      );
+      onDataChanged();
+    }
+    onToast(`Wallet "${deletingWallet.name}" deleted.`, 'info');
+    setDeletingWallet(null);
+  };
+
+  const openAddGoalSheet = () => {
+    setEditingGoal(null);
+    setGoalName('');
+    setGoalTarget('');
+    setGoalCurrent('');
+    setIsGoalSheetOpen(true);
+  };
+
+  const openEditGoalSheet = (goal: SavingGoal) => {
+    setEditingGoal(goal);
+    setGoalName(goal.name);
+    setGoalTarget(String(goal.targetAmount));
+    setGoalCurrent(String(goal.currentAmount));
+    setIsGoalSheetOpen(true);
   };
 
   const handleSaveGoal = async () => {
     const target = Number.parseInt(goalTarget.replace(/\D/g, ''), 10);
     const current = Number.parseInt(goalCurrent.replace(/\D/g, ''), 10) || 0;
     if (!goalName.trim() || !Number.isFinite(target) || target <= 0) {
-      onToast('Nama dan target pos tabungan wajib valid.', 'error');
+      onToast('Goal name and target amount must be valid.', 'error');
       return;
     }
     if (isTauriRuntime()) {
       try {
         await upsertSavingGoal({
+          id: editingGoal?.id,
           name: goalName.trim(),
           targetAmount: target,
           currentAmount: current,
-          walletId: txWalletId || null,
+          walletId: editingGoal?.walletId ?? (txWalletId || null),
+          status: current >= target ? 'completed' : 'active',
         });
-        await loadData(selectedMonth);
+        await loadData();
+        onDataChanged();
       } catch {
-        onToast('Gagal menambahkan pos tabungan.', 'error');
+        onToast('Failed to save saving goal.', 'error');
         return;
       }
+    } else if (editingGoal) {
+      setGoals((prev) =>
+        prev.map((g) =>
+          g.id === editingGoal.id
+            ? {
+                ...g,
+                name: goalName.trim(),
+                targetAmount: target,
+                currentAmount: current,
+                status: current >= target ? 'completed' : 'active',
+                updatedAt: new Date().toISOString(),
+              }
+            : g,
+        ),
+      );
+      onDataChanged();
     } else {
       setGoals((prev) => [
         {
@@ -623,12 +757,33 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         },
         ...prev,
       ]);
+      onDataChanged();
     }
+    setEditingGoal(null);
     setGoalName('');
     setGoalTarget('');
     setGoalCurrent('');
     setIsGoalSheetOpen(false);
-    onToast('Pos tabungan ditambahkan.', 'success');
+    onToast(editingGoal ? 'Saving goal updated.' : 'Saving goal added.', 'success');
+  };
+
+  const handleConfirmDeleteGoal = async () => {
+    if (!deletingGoal) return;
+    if (isTauriRuntime()) {
+      try {
+        await deleteSavingGoal(deletingGoal.id);
+        await loadData();
+        onDataChanged();
+      } catch {
+        onToast('Failed to delete saving goal.', 'error');
+        return;
+      }
+    } else {
+      setGoals((prev) => prev.filter((g) => g.id !== deletingGoal.id));
+      onDataChanged();
+    }
+    onToast(`Saving goal "${deletingGoal.name}" deleted.`, 'info');
+    setDeletingGoal(null);
   };
 
   const handleAllocateGoal = async () => {
@@ -641,7 +796,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
     if (isTauriRuntime()) {
       try {
         await allocateSavingGoal(allocatingGoal.id, delta);
-        await loadData(selectedMonth);
+        await loadData();
       } catch {
         onToast('Gagal mengalokasikan dana.', 'error');
         return;
@@ -687,7 +842,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           icon: catIcon,
           color: catColor,
         });
-        await loadData(selectedMonth);
+        await loadData();
         setTxCategoryId(created.id);
       } catch {
         onToast('Failed to save category.', 'error');
@@ -820,50 +975,54 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
       </div>
 
-      {/* Budget Guard Bar */}
-      <button
-        type="button"
-        onClick={() => {
-          setBudgetDraft(String(monthlyBudgetIdr));
-          setIsBudgetSheetOpen(true);
-        }}
-        className="w-full text-left"
-      >
-        <Card className="space-y-2 p-3.5 transition active:scale-[0.99]">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[var(--text-primary)]">
-              Monthly Budget ({budgetUsedPct}% used)
-            </span>
-            <span className="font-medium text-[var(--brand-primary)] tabular-nums">
+      {/* Budget Guard Bar (with explicit Edit button) */}
+      <Card className="space-y-2 p-3.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-[var(--text-primary)]">
+            Monthly Budget ({budgetUsedPct}% used)
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-[var(--brand-text)] tabular-nums">
               {maskIdr(monthlyBudgetIdr, true)}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                setBudgetDraft(String(monthlyBudgetIdr));
+                setIsBudgetSheetOpen(true);
+              }}
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)]"
+            >
+              <Pencil className="h-3 w-3 text-[var(--brand-text)]" />
+              Edit
+            </button>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
-            <div
-              className={cn(
-                'h-full rounded-full transition-all',
-                budgetUsedPct >= 90
-                  ? 'bg-[var(--color-danger)]'
-                  : budgetUsedPct >= 70
-                    ? 'bg-[var(--color-warning)]'
-                    : 'bg-[var(--brand-primary)]',
-              )}
-              style={{ width: `${budgetUsedPct}%` }}
-            />
-          </div>
-          <p className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-            Safe daily limit: <span className="font-semibold text-[var(--text-primary)]">{maskIdr(safeDailyLimit)}/day</span> ({daysLeft} days left)
-          </p>
-        </Card>
-      </button>
+        </div>
+        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
+          <div
+            className={cn(
+              'h-full rounded-full transition-all',
+              budgetUsedPct >= 90
+                ? 'bg-[var(--color-danger)]'
+                : budgetUsedPct >= 70
+                  ? 'bg-[var(--color-warning)]'
+                  : 'bg-[var(--brand-primary)]',
+            )}
+            style={{ width: `${budgetUsedPct}%` }}
+          />
+        </div>
+        <p className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+          Safe daily limit: <span className="font-semibold text-[var(--text-primary)]">{maskIdr(safeDailyLimit)}/day</span> ({daysLeft} days left)
+        </p>
+      </Card>
 
-      {/* Wallets */}
+      {/* Wallets (with Edit & Delete) */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Wallets</h2>
           <button
             type="button"
-            onClick={() => setIsWalletSheetOpen(true)}
+            onClick={openAddWalletSheet}
             className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
@@ -872,12 +1031,34 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           {wallets.filter((w) => !w.isArchived).map((wallet) => (
-            <Card key={wallet.id} className="p-3.5">
-              <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-                <WalletIcon className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
-                <span className="truncate">{wallet.name}</span>
+            <Card key={wallet.id} className="space-y-2 p-3.5">
+              <div className="flex items-start justify-between gap-1">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                  <WalletIcon className="h-3.5 w-3.5 shrink-0 text-[var(--brand-text)]" />
+                  <span className="truncate font-medium text-[var(--text-primary)]">
+                    {wallet.name}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Edit ${wallet.name}`}
+                    onClick={() => openEditWalletSheet(wallet)}
+                    className="flex h-6 w-6 items-center justify-center rounded-md bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${wallet.name}`}
+                    onClick={() => setDeletingWallet(wallet)}
+                    className="flex h-6 w-6 items-center justify-center rounded-md bg-red-500/15 text-red-400"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
               </div>
-              <p className="mt-1.5 text-sm font-bold text-[var(--text-primary)] tabular-nums">
+              <p className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
                 {maskIdr(wallet.currentBalance)}
               </p>
             </Card>
@@ -891,7 +1072,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Saving Goals</h2>
           <button
             type="button"
-            onClick={() => setIsGoalSheetOpen(true)}
+            onClick={openAddGoalSheet}
             className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
@@ -927,17 +1108,35 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
                       {shortage > 0 ? `${maskIdr(shortage)} remaining` : 'Goal reached'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAllocateAmount('');
-                      setAllocatingGoal(goal);
-                    }}
-                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-[11px] font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
-                  >
-                    <Plus className="h-3 w-3 text-[var(--brand-text)]" />
-                    Allocate
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllocateAmount('');
+                        setAllocatingGoal(goal);
+                      }}
+                      className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
+                    >
+                      <Plus className="h-3 w-3 text-[var(--brand-text)]" />
+                      Allocate
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Edit ${goal.name}`}
+                      onClick={() => openEditGoalSheet(goal)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--bg-surface-muted)] text-[var(--text-secondary)]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${goal.name}`}
+                      onClick={() => setDeletingGoal(goal)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-500/15 text-red-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
                   <div
@@ -995,6 +1194,13 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         hideNumbers={hideNumbers}
       />
 
+      {/* Weekly / Monthly / Yearly Cashflow Chart */}
+      <CashflowChart
+        transactions={transactions}
+        selectedMonth={selectedMonth}
+        hideNumbers={hideNumbers}
+      />
+
       {/* Quick Presets */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
         {QUICK_PRESETS.map((preset) => (
@@ -1009,13 +1215,13 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         ))}
       </div>
 
-      {/* Recent Transactions */}
+      {/* Recent Transactions + Monthly Recap */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Recent Transactions</h2>
           <button
             type="button"
-            aria-label="Cari transaksi"
+            aria-label="Search transactions"
             onClick={() => {
               setShowSearch((prev) => !prev);
               if (showSearch) setSearchQuery('');
@@ -1025,6 +1231,34 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
             {showSearch ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
           </button>
         </div>
+
+        {/* Monthly Recap Strip */}
+        <Card className="grid grid-cols-3 gap-2 p-3 text-center text-[11px]">
+          <div>
+            <p className="text-[var(--text-secondary)]">Income</p>
+            <p className="mt-0.5 font-semibold text-emerald-500 tabular-nums">
+              +{maskIdr(monthlyIncome, true)}
+            </p>
+          </div>
+          <div className="border-x border-[var(--border-subtle)]">
+            <p className="text-[var(--text-secondary)]">Expense</p>
+            <p className="mt-0.5 font-semibold text-[var(--brand-accent)] tabular-nums">
+              -{maskIdr(monthlyExpense, true)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[var(--text-secondary)]">{monthTransactions.length} entries</p>
+            <p
+              className={cn(
+                'mt-0.5 font-semibold tabular-nums',
+                netCashflow >= 0 ? 'text-emerald-500' : 'text-red-400',
+              )}
+            >
+              {netCashflow >= 0 ? '+' : ''}
+              {maskIdr(netCashflow, true)}
+            </p>
+          </div>
+        </Card>
 
         {showSearch ? (
           <input
@@ -1250,13 +1484,13 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           <div className="flex gap-2">
             <Button fullWidth onClick={() => void handleSaveTransaction()}>
               {editingTx ? <Pencil className="h-4 w-4" /> : null}
-              <span>{editingTx ? 'Simpan Perubahan' : 'Simpan Transaksi'}</span>
+              <span>{editingTx ? 'Save Changes' : 'Save Transaction'}</span>
             </Button>
-            {editingTx && !isTauriRuntime() ? (
+            {editingTx ? (
               <Button
                 variant="danger"
-                aria-label="Hapus transaksi"
-                onClick={() => handleDeleteMockTx(editingTx.id)}
+                aria-label="Delete transaction"
+                onClick={() => void handleDeleteTx(editingTx.id)}
               >
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -1265,82 +1499,147 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
       </BottomSheet>
 
-      {/* Add Wallet Sheet */}
+      {/* Add / Edit Wallet Sheet */}
       <BottomSheet
         open={isWalletSheetOpen}
-        title="Tambah Dompet"
-        onClose={() => setIsWalletSheetOpen(false)}
+        title={editingWallet ? 'Edit Wallet' : 'Add Wallet'}
+        onClose={() => {
+          setIsWalletSheetOpen(false);
+          setEditingWallet(null);
+        }}
       >
         <div className="space-y-3">
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Nama Dompet</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Wallet Name</span>
             <input
               type="text"
               value={walletName}
               onChange={(e) => setWalletName(e.target.value)}
-              placeholder="Contoh: E-Wallet / Tabungan"
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
+              placeholder="e.g. Cash / Bank / E-Wallet"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm outline-none"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Saldo Awal (Rp)</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Type</span>
+            <select
+              value={walletType}
+              onChange={(e) => setWalletType(e.target.value as WalletType)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm outline-none"
+            >
+              <option value="cash">Cash</option>
+              <option value="bank">Bank</option>
+              <option value="ewallet">E-Wallet</option>
+              <option value="investment">Investment</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Initial Balance (Rp)</span>
             <input
               type="text"
               inputMode="numeric"
               value={walletInitial}
               onChange={(e) => setWalletInitial(e.target.value)}
               placeholder="0"
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm tabular-nums outline-none"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
             />
           </label>
           <Button fullWidth onClick={() => void handleSaveWallet()}>
-            Simpan Dompet
+            {editingWallet ? 'Save Changes' : 'Save Wallet'}
           </Button>
         </div>
       </BottomSheet>
 
-      {/* Add Saving Goal Sheet */}
+      {/* Confirm Delete Wallet Sheet */}
+      <BottomSheet
+        open={deletingWallet !== null}
+        title="Delete Wallet?"
+        subtitle={deletingWallet?.name}
+        onClose={() => setDeletingWallet(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            Deleting this wallet will also remove its linked transactions. This action cannot be undone.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" fullWidth onClick={() => setDeletingWallet(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" fullWidth onClick={() => void handleConfirmDeleteWallet()}>
+              <Trash2 className="h-4 w-4" />
+              <span>Yes, Delete</span>
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
+
+      {/* Add / Edit Saving Goal Sheet */}
       <BottomSheet
         open={isGoalSheetOpen}
-        title="Tambah Pos Tabungan"
-        onClose={() => setIsGoalSheetOpen(false)}
+        title={editingGoal ? 'Edit Saving Goal' : 'Add Saving Goal'}
+        onClose={() => {
+          setIsGoalSheetOpen(false);
+          setEditingGoal(null);
+        }}
       >
         <div className="space-y-3">
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Nama Pos</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Goal Name</span>
             <input
               type="text"
               value={goalName}
               onChange={(e) => setGoalName(e.target.value)}
-              placeholder="Contoh: Dana Darurat / Upgrade Laptop"
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
+              placeholder="e.g. Emergency Fund / Laptop Upgrade"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm outline-none"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Target (Rp)</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Target Amount (Rp)</span>
             <input
               type="text"
               inputMode="numeric"
               value={goalTarget}
               onChange={(e) => setGoalTarget(e.target.value)}
               placeholder="10000000"
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm tabular-nums outline-none"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
             />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Terkumpul Saat Ini (Rp)</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Current Saved (Rp)</span>
             <input
               type="text"
               inputMode="numeric"
               value={goalCurrent}
               onChange={(e) => setGoalCurrent(e.target.value)}
               placeholder="0"
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm tabular-nums outline-none"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
             />
           </label>
           <Button fullWidth onClick={() => void handleSaveGoal()}>
-            Simpan Pos Tabungan
+            {editingGoal ? 'Save Changes' : 'Save Saving Goal'}
           </Button>
+        </div>
+      </BottomSheet>
+
+      {/* Confirm Delete Saving Goal Sheet */}
+      <BottomSheet
+        open={deletingGoal !== null}
+        title="Delete Saving Goal?"
+        subtitle={deletingGoal?.name}
+        onClose={() => setDeletingGoal(null)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            Linked wishlist items will be unlinked safely, and your wallet balances will remain unchanged.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" fullWidth onClick={() => setDeletingGoal(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" fullWidth onClick={() => void handleConfirmDeleteGoal()}>
+              <Trash2 className="h-4 w-4" />
+              <span>Yes, Delete</span>
+            </Button>
+          </div>
         </div>
       </BottomSheet>
 

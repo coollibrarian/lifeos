@@ -15,6 +15,7 @@ import type {
   SaveFocusSessionInput,
   SavingGoal,
   Transaction,
+  UpdateTransactionInput,
   UpsertDailyLogbookInput,
   UpsertFinanceCategoryInput,
   UpsertFocusTopicInput,
@@ -58,6 +59,10 @@ export async function upsertWallet(input: UpsertWalletInput): Promise<Wallet> {
   return invoke<Wallet>('upsert_wallet', { input });
 }
 
+export async function deleteWallet(walletId: string): Promise<void> {
+  return invoke<void>('delete_wallet', { walletId });
+}
+
 export async function listFinanceCategories(): Promise<FinanceCategory[]> {
   return invoke<FinanceCategory[]>('list_finance_categories');
 }
@@ -72,6 +77,14 @@ export async function createTransaction(input: CreateTransactionInput): Promise<
   return invoke<Transaction>('create_transaction', { input });
 }
 
+export async function updateTransaction(input: UpdateTransactionInput): Promise<Transaction> {
+  return invoke<Transaction>('update_transaction', { input });
+}
+
+export async function deleteTransaction(transactionId: string): Promise<void> {
+  return invoke<void>('delete_transaction', { transactionId });
+}
+
 export async function listTransactions(monthPrefix?: string): Promise<Transaction[]> {
   return invoke<Transaction[]>('list_transactions', { monthPrefix: monthPrefix ?? null });
 }
@@ -82,6 +95,10 @@ export async function listSavingGoals(): Promise<SavingGoal[]> {
 
 export async function upsertSavingGoal(input: UpsertSavingGoalInput): Promise<SavingGoal> {
   return invoke<SavingGoal>('upsert_saving_goal', { input });
+}
+
+export async function deleteSavingGoal(goalId: string): Promise<void> {
+  return invoke<void>('delete_saving_goal', { goalId });
 }
 
 export async function allocateSavingGoal(goalId: string, deltaAmount: number): Promise<SavingGoal> {

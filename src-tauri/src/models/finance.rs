@@ -69,6 +69,18 @@ pub struct CreateTransactionInput {
     pub transacted_at: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateTransactionInput {
+    pub id: String,
+    pub wallet_id: String,
+    pub to_wallet_id: Option<String>,
+    pub category_id: Option<String>,
+    pub r#type: String,
+    pub amount: i64,
+    pub note: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavingGoal {

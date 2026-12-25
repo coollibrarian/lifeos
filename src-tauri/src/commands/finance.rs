@@ -7,7 +7,8 @@ use crate::db::DbState;
 use crate::error::{AppError, AppResult};
 use crate::models::finance::{
     AllocateSavingGoalInput, CreateTransactionInput, FinanceCategory, SavingGoal, Transaction,
-    UpsertFinanceCategoryInput, UpsertSavingGoalInput, UpsertWalletInput, Wallet,
+    UpdateTransactionInput, UpsertFinanceCategoryInput, UpsertSavingGoalInput, UpsertWalletInput,
+    Wallet,
 };
 
 fn validate_wallet_type(value: &str) -> AppResult<()> {
@@ -247,6 +248,23 @@ pub fn upsert_wallet(state: State<'_, DbState>, input: UpsertWalletInput) -> App
 }
 
 #[tauri::command]
+pub fn delete_wallet(state: State<'_, DbState>, wallet_id: String) -> AppResult<()> {
+    let mut conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "UPDATE saving_goals SET wallet_id = NULL WHERE wallet_id = ?1",
+        params![wallet_id],
+    )?;
+    tx.execute(
+        "DELETE FROM transactions WHERE wallet_id = ?1 OR to_wallet_id = ?1",
+        params![wallet_id],
+    )?;
+    tx.execute("DELETE FROM wallets WHERE id = ?1", params![wallet_id])?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn list_finance_categories(state: State<'_, DbState>) -> AppResult<Vec<FinanceCategory>> {
     let conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
     let mut stmt = conn.prepare(
@@ -329,6 +347,105 @@ pub fn create_transaction(
 ) -> AppResult<Transaction> {
     let conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
     insert_transaction(&conn, &input)
+}
+
+#[tauri::command]
+pub fn update_transaction(
+    state: State<'_, DbState>,
+    input: UpdateTransactionInput,
+) -> AppResult<Transaction> {
+    validate_tx_type(&input.r#type)?;
+    if input.amount <= 0 {
+        return Err(AppError::Validation(
+            "Transaction amount must be greater than Rp 0.".to_string(),
+        ));
+    }
+    let to_wallet_id = input
+        .to_wallet_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string);
+
+    if input.r#type == "transfer" {
+        match to_wallet_id.as_deref() {
+            None => {
+                return Err(AppError::Validation(
+                    "Destination wallet is required for transfers.".to_string(),
+                ));
+            }
+            Some(dest) if dest == input.wallet_id => {
+                return Err(AppError::Validation(
+                    "Source and destination wallets must be different.".to_string(),
+                ));
+            }
+            _ => {}
+        }
+    } else if to_wallet_id.is_some() {
+        return Err(AppError::Validation(
+            "Destination wallet only applies to transfers.".to_string(),
+        ));
+    }
+
+    let note = input
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string);
+
+    let conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
+    conn.execute(
+        "UPDATE transactions
+         SET wallet_id = ?1, to_wallet_id = ?2, category_id = ?3, type = ?4, amount = ?5, note = ?6
+         WHERE id = ?7",
+        params![
+            input.wallet_id,
+            to_wallet_id,
+            input.category_id,
+            input.r#type,
+            input.amount,
+            note,
+            input.id
+        ],
+    )?;
+
+    conn.query_row(
+        "SELECT id, wallet_id, to_wallet_id, category_id, type, amount, note, transacted_at, created_at
+         FROM transactions WHERE id = ?1",
+        params![input.id],
+        map_transaction,
+    )
+    .map_err(|_| AppError::NotFound("Transaction not found.".to_string()))
+}
+
+#[tauri::command]
+pub fn delete_transaction(state: State<'_, DbState>, transaction_id: String) -> AppResult<()> {
+    let mut conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "UPDATE personal_items SET transaction_id = NULL WHERE transaction_id = ?1",
+        params![transaction_id],
+    )?;
+    tx.execute(
+        "DELETE FROM transactions WHERE id = ?1",
+        params![transaction_id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delete_saving_goal(state: State<'_, DbState>, goal_id: String) -> AppResult<()> {
+    let mut conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "UPDATE personal_items SET saving_goal_id = NULL WHERE saving_goal_id = ?1",
+        params![goal_id],
+    )?;
+    tx.execute("DELETE FROM saving_goals WHERE id = ?1", params![goal_id])?;
+    tx.commit()?;
+    Ok(())
 }
 
 #[tauri::command]
