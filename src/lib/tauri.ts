@@ -120,6 +120,10 @@ export async function upsertFocusTopic(input: UpsertFocusTopicInput): Promise<Fo
   return invoke<FocusTopic>('upsert_focus_topic', { input });
 }
 
+export async function deleteFocusTopic(topicId: string): Promise<void> {
+  return invoke<void>('delete_focus_topic', { topicId });
+}
+
 export async function saveFocusSession(input: SaveFocusSessionInput): Promise<void> {
   return invoke<void>('save_focus_session', { input });
 }

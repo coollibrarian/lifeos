@@ -126,6 +126,22 @@ pub fn upsert_focus_topic(
 }
 
 #[tauri::command]
+pub fn delete_focus_topic(state: State<'_, DbState>, topic_id: String) -> AppResult<()> {
+    let mut conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "DELETE FROM focus_sessions WHERE topic_id = ?1",
+        params![topic_id],
+    )?;
+    tx.execute(
+        "DELETE FROM focus_topics WHERE id = ?1",
+        params![topic_id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn save_focus_session(
     state: State<'_, DbState>,
     input: SaveFocusSessionInput,

@@ -6,10 +6,12 @@ import {
   ChevronRight,
   Calendar,
   ListPlus,
+  Trash2,
 } from 'lucide-react';
 
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { BottomSheet } from '@/components/ui/BottomSheet';
 import {
   isTauriRuntime,
   listLogbooksByMonth,
@@ -123,6 +125,7 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
   const [moodScore, setMoodScore] = useState<number>(4);
   const [energyScore, setEnergyScore] = useState<number>(3);
   const [archive, setArchive] = useState<DailyLogbook[]>(MOCK_ARCHIVE);
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState<boolean>(false);
 
   const yearMonth = selectedDate.slice(0, 7);
   const draftKey = `lifeos_logbook_draft_${selectedDate}`;
@@ -224,6 +227,17 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
         : 'Ringkasan fokus hari ini: 3 sesi fokus selesai (1j 45m).';
     setActivities((prev) => (prev.trim() ? `${prev.trim()}\n\n${snippet}` : snippet));
     onToast('Ringkasan sesi fokus disisipkan.', 'info');
+  };
+
+  const handleConfirmClearAll = () => {
+    setActivities('');
+    setLessonsLearned('');
+    setObstacles('');
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(draftKey);
+    }
+    setIsClearConfirmOpen(false);
+    onToast('All logbook text fields cleared.', 'info');
   };
 
   const handleCopyFormatted = async () => {
@@ -564,18 +578,27 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-[1fr_auto] gap-2">
+        <div className="grid grid-cols-[1fr_auto_auto] gap-2">
           <Button fullWidth onClick={() => void handleSave()}>
             <Save className="h-4 w-4" />
             <span>Save Entry</span>
           </Button>
           <Button
             variant="secondary"
-            aria-label="Salin format rapi"
+            aria-label="Copy formatted entry"
             onClick={() => void handleCopyFormatted()}
             className="px-3.5"
           >
             <Copy className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="secondary"
+            aria-label="Clear all text"
+            disabled={!activities && !lessonsLearned && !obstacles}
+            onClick={() => setIsClearConfirmOpen(true)}
+            className="border-red-500/30 bg-red-500/15 px-3.5 text-red-400"
+          >
+            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       </Card>
@@ -620,6 +643,30 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
           ))}
         </div>
       </Card>
+
+      {/* Confirm Clear All Text Sheet */}
+      <BottomSheet
+        open={isClearConfirmOpen}
+        title="Clear All Text?"
+        subtitle={`Entry date: ${formatReadableDate(selectedDate)}`}
+        onClose={() => setIsClearConfirmOpen(false)}
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            Are you sure you want to clear Today&apos;s Activities, Key Takeaways, and Blockers?
+            Any unsaved draft for this date will also be removed.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" fullWidth onClick={() => setIsClearConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" fullWidth onClick={handleConfirmClearAll}>
+              <Trash2 className="h-4 w-4" />
+              <span>Yes, Clear All</span>
+            </Button>
+          </div>
+        </div>
+      </BottomSheet>
     </section>
   );
 }

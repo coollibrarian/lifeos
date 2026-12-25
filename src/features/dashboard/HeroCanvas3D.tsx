@@ -115,7 +115,7 @@ export function HeroCanvas3D({
 
   if (contextLost) {
     return (
-      <div className="flex h-[38vh] min-h-[260px] w-full flex-col items-center justify-center rounded-b-3xl bg-gradient-to-b from-[var(--bg-diorama-top)] to-[var(--bg-diorama-bottom)] px-6 text-center">
+      <div className="flex h-full min-h-[260px] w-full flex-col items-center justify-center rounded-b-3xl bg-gradient-to-b from-[var(--bg-diorama-top)] to-[var(--bg-diorama-bottom)] px-6 text-center">
         <p className="text-sm font-semibold text-[var(--text-primary)]">
           3D preview is unavailable
         </p>
@@ -131,7 +131,7 @@ export function HeroCanvas3D({
       onPointerDown={() => {
         if (!hasInteracted) setHasInteracted(true);
       }}
-      className="relative h-[38vh] min-h-[260px] w-full overflow-hidden rounded-b-3xl bg-gradient-to-b from-[var(--bg-diorama-top)] to-[var(--bg-diorama-bottom)] transition-colors duration-300"
+      className="relative h-full min-h-[260px] w-full overflow-hidden rounded-b-3xl bg-gradient-to-b from-[var(--bg-diorama-top)] to-[var(--bg-diorama-bottom)] transition-colors duration-300"
     >
       <Canvas
         frameloop="demand"

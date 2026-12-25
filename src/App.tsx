@@ -93,7 +93,7 @@ export function App() {
   }, [refreshHeroState]);
 
   return (
-    <div className="relative mx-auto min-h-screen max-w-md bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-xs transition-colors duration-200">
+    <div className="relative mx-auto min-h-[100dvh] w-full max-w-md bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-xs transition-colors duration-200">
       <Toast toast={toast} />
 
       {/* Settings trigger button */}
@@ -106,7 +106,7 @@ export function App() {
         <Settings className="h-4 w-4" />
       </button>
 
-      <main className="min-h-screen">
+      <main className="min-h-[100dvh] w-full">
         {activeTab === 'dashboard' ? (
           <DashboardPage
             heroState={heroState}

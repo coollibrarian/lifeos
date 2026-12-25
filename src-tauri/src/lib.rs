@@ -36,6 +36,7 @@ pub fn run() {
             commands::items::save_item_photo,
             commands::focus::list_focus_topics,
             commands::focus::upsert_focus_topic,
+            commands::focus::delete_focus_topic,
             commands::focus::save_focus_session,
             commands::focus::get_focus_stats,
             commands::logbook::upsert_daily_logbook,

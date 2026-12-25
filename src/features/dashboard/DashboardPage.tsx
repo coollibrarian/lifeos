@@ -119,8 +119,8 @@ export function DashboardPage({
   const money = (val: number) => (hideBalance ? 'Rp ••••••' : formatIdr(val));
 
   return (
-    <div className="pb-24">
-      <div className="relative">
+    <div className="flex min-h-[100dvh] w-full flex-col pb-[calc(68px+env(safe-area-inset-bottom))]">
+      <div className="relative min-h-[260px] flex-1 basis-[44dvh]">
         <HeroCanvas3D
           heroState={heroState}
           theme={theme}
@@ -161,8 +161,8 @@ export function DashboardPage({
         </div>
       </div>
 
-      {/* 2D Floating Summary Bar */}
-      <div className="relative z-10 -mt-5 px-4">
+      {/* 2D Floating Summary Bar — anchored cleanly above Bottom Nav with zero dead gap */}
+      <div className="relative z-10 -mt-5 shrink-0 px-4 pt-0 pb-3">
         <div className="grid grid-cols-2 gap-2.5">
           {/* Balance (Forest Green visual anchor) */}
           <button

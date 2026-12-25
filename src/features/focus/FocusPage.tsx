@@ -8,12 +8,15 @@ import {
   Volume2,
   VolumeX,
   Coffee,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import {
+  deleteFocusTopic,
   getFocusStats,
   isTauriRuntime,
   listFocusTopics,
@@ -39,69 +42,21 @@ interface LocalFocusSessionItem {
   note: string | null;
 }
 
-const MOCK_TOPICS: FocusTopic[] = [
-  {
-    id: 'topic-1',
-    name: 'Belajar Rust & Tauri',
-    dailyTargetMinutes: 90,
-    color: '#2f5d50',
-    isActive: true,
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-  },
-  {
-    id: 'topic-2',
-    name: 'Riset & Membaca',
-    dailyTargetMinutes: 90,
-    color: '#e07a5f',
-    isActive: true,
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-  },
-];
-
-const MOCK_STATS: FocusStats = {
-  todayMinutes: 105,
+const EMPTY_STATS: FocusStats = {
+  todayMinutes: 0,
   dailyTargetMinutes: 180,
-  weekMinutes: 540,
-  sessionCountToday: 3,
+  weekMinutes: 0,
+  sessionCountToday: 0,
 };
 
-const INITIAL_TODAY_SESSIONS: LocalFocusSessionItem[] = [
-  {
-    id: 'fs-1',
-    topicId: 'topic-1',
-    mode: 'pomodoro',
-    durationMinutes: 50,
-    timeLabel: '08:15',
-    note: 'Skema SQLite & migrasi',
-  },
-  {
-    id: 'fs-2',
-    topicId: 'topic-2',
-    mode: 'manual',
-    durationMinutes: 30,
-    timeLabel: '10:30',
-    note: 'Membaca dokumentasi Tauri v2',
-  },
-  {
-    id: 'fs-3',
-    topicId: 'topic-1',
-    mode: 'pomodoro',
-    durationMinutes: 25,
-    timeLabel: '13:45',
-    note: 'Optimasi 3D on-demand',
-  },
-];
-
-const MOCK_7_DAY_BARS = [
-  { label: 'Sen', minutes: 60 },
-  { label: 'Sel', minutes: 90 },
-  { label: 'Rab', minutes: 75 },
-  { label: 'Kam', minutes: 120 },
-  { label: 'Jum', minutes: 45 },
-  { label: 'Sab', minutes: 45 },
-  { label: 'Min', minutes: 105 },
+const EMPTY_7_DAY_BARS = [
+  { label: 'Mon', minutes: 0 },
+  { label: 'Tue', minutes: 0 },
+  { label: 'Wed', minutes: 0 },
+  { label: 'Thu', minutes: 0 },
+  { label: 'Fri', minutes: 0 },
+  { label: 'Sat', minutes: 0 },
+  { label: 'Sun', minutes: 0 },
 ];
 
 const TODAY_SESSIONS_STORAGE_KEY = 'lifeos_today_focus_sessions';
@@ -120,21 +75,21 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
   const [breakMinutes, setBreakMinutes] = useState<number>(5);
   const [customMinutes, setCustomMinutes] = useState<string>('40');
 
-  const [topics, setTopics] = useState<FocusTopic[]>(MOCK_TOPICS);
-  const [selectedTopicId, setSelectedTopicId] = useState<string>(MOCK_TOPICS[0]?.id ?? '');
-  const [stats, setStats] = useState<FocusStats>(MOCK_STATS);
-  const [todaySessions, setTodaySessions] =
-    useState<LocalFocusSessionItem[]>(INITIAL_TODAY_SESSIONS);
+  const [topics, setTopics] = useState<FocusTopic[]>([]);
+  const [selectedTopicId, setSelectedTopicId] = useState<string>('');
+  const [stats, setStats] = useState<FocusStats>(EMPTY_STATS);
+  const [todaySessions, setTodaySessions] = useState<LocalFocusSessionItem[]>([]);
 
   const [isRunning, setIsRunning] = useState(false);
   const [seconds, setSeconds] = useState<number>(25 * 60);
   const [manualMinutes, setManualMinutes] = useState<string>('30');
   const [note, setNote] = useState('');
 
-  // Topic modal
+  // Topic Add/Edit modal
   const [isTopicSheetOpen, setIsTopicSheetOpen] = useState(false);
-  const [newTopicName, setNewTopicName] = useState('');
-  const [newTopicTarget, setNewTopicTarget] = useState('60');
+  const [editingTopic, setEditingTopic] = useState<FocusTopic | null>(null);
+  const [topicNameDraft, setTopicNameDraft] = useState('');
+  const [topicTargetDraft, setTopicTargetDraft] = useState('60');
 
   const brownNoise = useBrownNoise();
 
@@ -145,13 +100,14 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         listFocusTopics(),
         getFocusStats(),
       ]);
-      if (loadedTopics.length > 0) {
-        setTopics(loadedTopics);
-        if (!selectedTopicId) setSelectedTopicId(loadedTopics[0].id);
-      }
+      setTopics(loadedTopics);
       setStats(loadedStats);
+      setSelectedTopicId((current) => {
+        if (current && loadedTopics.some((t) => t.id === current)) return current;
+        return loadedTopics[0]?.id ?? '';
+      });
     } catch {
-      onToast('Gagal memuat statistik fokus lokal.', 'error');
+      onToast('Failed to load local focus data.', 'error');
     }
   };
 
@@ -175,11 +131,11 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
             setIsRunning(false);
             if (!isBreakMode) {
               setIsBreakMode(true);
-              onToast('Sesi selesai! Waktunya istirahat sejenak.', 'success');
+              onToast('Session complete! Time for a short break.', 'success');
               return breakMinutes * 60;
             }
             setIsBreakMode(false);
-            onToast('Istirahat selesai! Siap lanjut fokus.', 'info');
+            onToast('Break complete! Ready to focus again.', 'info');
             return pomodoroMinutes * 60;
           }
           return prev - 1;
@@ -227,9 +183,103 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
     setSeconds(mode === 'pomodoro' ? pomodoroMinutes * 60 : 0);
   };
 
+  const openAddTopicSheet = () => {
+    setEditingTopic(null);
+    setTopicNameDraft('');
+    setTopicTargetDraft('60');
+    setIsTopicSheetOpen(true);
+  };
+
+  const openEditTopicSheet = (topic: FocusTopic) => {
+    setEditingTopic(topic);
+    setTopicNameDraft(topic.name);
+    setTopicTargetDraft(String(topic.dailyTargetMinutes));
+    setIsTopicSheetOpen(true);
+  };
+
+  const handleSaveTopic = async () => {
+    const target = Number.parseInt(topicTargetDraft, 10);
+    if (!topicNameDraft.trim() || !Number.isFinite(target) || target <= 0) {
+      onToast('Topic name and daily target minutes must be valid.', 'error');
+      return;
+    }
+
+    if (isTauriRuntime()) {
+      try {
+        const saved = await upsertFocusTopic({
+          id: editingTopic?.id,
+          name: topicNameDraft.trim(),
+          dailyTargetMinutes: target,
+          color: editingTopic?.color,
+          isActive: editingTopic?.isActive ?? true,
+        });
+        await loadData();
+        setSelectedTopicId(saved.id);
+      } catch {
+        onToast('Failed to save focus topic.', 'error');
+        return;
+      }
+    } else if (editingTopic) {
+      setTopics((prev) =>
+        prev.map((t) =>
+          t.id === editingTopic.id
+            ? {
+                ...t,
+                name: topicNameDraft.trim(),
+                dailyTargetMinutes: target,
+                updatedAt: new Date().toISOString(),
+              }
+            : t,
+        ),
+      );
+    } else {
+      const id = `topic-${Date.now()}`;
+      setTopics((prev) => [
+        ...prev,
+        {
+          id,
+          name: topicNameDraft.trim(),
+          dailyTargetMinutes: target,
+          color: '#2f5d50',
+          isActive: true,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ]);
+      setSelectedTopicId(id);
+    }
+
+    setIsTopicSheetOpen(false);
+    setEditingTopic(null);
+    onToast(editingTopic ? 'Topic updated.' : 'Focus topic added.', 'success');
+  };
+
+  const handleDeleteTopic = async (topic: FocusTopic) => {
+    if (isTauriRuntime()) {
+      try {
+        await deleteFocusTopic(topic.id);
+        await loadData();
+        onDataChanged();
+      } catch {
+        onToast('Failed to delete focus topic.', 'error');
+        return;
+      }
+    } else {
+      setTopics((prev) => {
+        const next = prev.filter((t) => t.id !== topic.id);
+        if (selectedTopicId === topic.id) {
+          setSelectedTopicId(next[0]?.id ?? '');
+        }
+        return next;
+      });
+      setTodaySessions((prev) => prev.filter((s) => s.topicId !== topic.id));
+    }
+    onToast(`Topic "${topic.name}" deleted.`, 'info');
+  };
+
   const handleSaveSession = async () => {
     if (!selectedTopicId) {
-      onToast('Pilih topik fokus terlebih dahulu.', 'error');
+      onToast('Add and select a focus topic first.', 'error');
       return;
     }
 
@@ -237,7 +287,7 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
     if (mode === 'manual') {
       const parsed = Number.parseInt(manualMinutes, 10);
       if (!Number.isFinite(parsed) || parsed <= 0) {
-        onToast('Durasi manual harus lebih dari 0 menit.', 'error');
+        onToast('Manual duration must be greater than 0 minutes.', 'error');
         return;
       }
       durationMinutes = parsed;
@@ -266,7 +316,7 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal menyimpan sesi fokus.', 'error');
+        onToast('Failed to save focus session.', 'error');
         return;
       }
     } else {
@@ -293,53 +343,16 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
 
     setNote('');
     handleReset();
-    onToast(`Sesi fokus ${durationMinutes} menit tersimpan.`, 'success');
-  };
-
-  const handleSaveTopic = async () => {
-    const target = Number.parseInt(newTopicTarget, 10);
-    if (!newTopicName.trim() || !Number.isFinite(target) || target <= 0) {
-      onToast('Nama topik dan target menit wajib valid.', 'error');
-      return;
-    }
-    if (isTauriRuntime()) {
-      try {
-        const created = await upsertFocusTopic({
-          name: newTopicName.trim(),
-          dailyTargetMinutes: target,
-        });
-        await loadData();
-        setSelectedTopicId(created.id);
-      } catch {
-        onToast('Gagal menambahkan topik.', 'error');
-        return;
-      }
-    } else {
-      const id = `topic-${Date.now()}`;
-      setTopics((prev) => [
-        ...prev,
-        {
-          id,
-          name: newTopicName.trim(),
-          dailyTargetMinutes: target,
-          color: '#2f5d50',
-          isActive: true,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        },
-      ]);
-      setSelectedTopicId(id);
-    }
-    setNewTopicName('');
-    setNewTopicTarget('60');
-    setIsTopicSheetOpen(false);
-    onToast('Topik fokus ditambahkan.', 'success');
+    onToast(`Saved ${durationMinutes}m focus session.`, 'success');
   };
 
   const pct = Math.round(
     clampRatio(stats.todayMinutes / Math.max(1, stats.dailyTargetMinutes)) * 100,
   );
-  const maxBar = Math.max(120, ...MOCK_7_DAY_BARS.map((d) => d.minutes));
+  const weekBars = EMPTY_7_DAY_BARS.map((bar, idx) =>
+    idx === EMPTY_7_DAY_BARS.length - 1 ? { ...bar, minutes: stats.todayMinutes } : bar,
+  );
+  const maxBar = Math.max(60, ...weekBars.map((d) => d.minutes));
 
   return (
     <section className="space-y-4 px-4 pt-5 pb-24">
@@ -348,7 +361,7 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         <h1 className="text-xl font-bold text-[var(--text-primary)]">Focus &amp; Study</h1>
         <button
           type="button"
-          onClick={() => setIsTopicSheetOpen(true)}
+          onClick={openAddTopicSheet}
           className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
         >
           <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
@@ -356,16 +369,11 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         </button>
       </div>
 
-      {/* Progress & Streak Summary */}
+      {/* Progress Summary */}
       <Card className="space-y-2 p-4">
         <div className="flex items-center justify-between text-xs">
           <span className="font-medium text-[var(--text-secondary)]">Today&apos;s Progress</span>
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-[var(--bg-surface-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
-              5-day streak
-            </span>
-            <span className="font-semibold text-[var(--brand-primary)] tabular-nums">{pct}%</span>
-          </div>
+          <span className="font-semibold text-[var(--brand-text)] tabular-nums">{pct}%</span>
         </div>
         <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]">
           <div
@@ -397,8 +405,8 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
               className={cn(
                 'min-h-[36px] rounded-lg text-[11px] font-semibold transition',
                 mode === item.id
-                  ? 'bg-[var(--bg-surface)] text-[var(--brand-primary)] shadow-xs'
-                  : 'text-[var(--text-secondary)]',
+                  ? 'bg-[var(--brand-primary)] text-white shadow-xs'
+                  : 'text-[var(--text-primary)]',
               )}
             >
               {item.label}
@@ -410,14 +418,14 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
           <div className="space-y-2 py-2 text-left">
             <label className="block">
               <span className="text-xs font-medium text-[var(--text-secondary)]">
-                Durasi Belajar (menit)
+                Study Duration (minutes)
               </span>
               <input
                 type="number"
                 min={1}
                 value={manualMinutes}
                 onChange={(e) => setManualMinutes(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-base font-bold text-[var(--text-primary)] tabular-nums outline-none"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-base font-bold text-[var(--text-primary)] tabular-nums outline-none"
               />
             </label>
           </div>
@@ -467,15 +475,15 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
                 {formatClock(seconds)}
               </p>
               {isBreakMode ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-400">
                   <Coffee className="h-3 w-3" />
-                  Istirahat
+                  Break
                 </span>
               ) : null}
             </div>
 
             {mode === 'pomodoro' ? (
-              <div className="flex items-center justify-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleStartBreak(5)}
@@ -513,30 +521,43 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         )}
 
         <div className="space-y-1 text-left">
-          <select
-            value={selectedTopicId}
-            onChange={(e) => setSelectedTopicId(e.target.value)}
-            className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none"
-          >
-            {topics.map((topic) => (
-              <option key={topic.id} value={topic.id}>
-                {topic.name} ({topic.dailyTargetMinutes} mnt/hari)
-              </option>
-            ))}
-          </select>
-          {activeTopic ? (
-            <p className="px-1 text-[11px] text-[var(--text-secondary)] tabular-nums">
-              {activeTopicMinutesToday} / {activeTopic.dailyTargetMinutes} mnt hari ini
-            </p>
-          ) : null}
+          {topics.length === 0 ? (
+            <button
+              type="button"
+              onClick={openAddTopicSheet}
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-medium text-[var(--text-secondary)]"
+            >
+              <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+              No topics yet — tap to add your first topic
+            </button>
+          ) : (
+            <>
+              <select
+                value={selectedTopicId}
+                onChange={(e) => setSelectedTopicId(e.target.value)}
+                className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none"
+              >
+                {topics.map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.name} ({topic.dailyTargetMinutes} m/day)
+                  </option>
+                ))}
+              </select>
+              {activeTopic ? (
+                <p className="px-1 text-[11px] text-[var(--text-secondary)] tabular-nums">
+                  {activeTopicMinutesToday} / {activeTopic.dailyTargetMinutes} min today
+                </p>
+              ) : null}
+            </>
+          )}
         </div>
 
         <input
           type="text"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Catatan materi yang dipelajari (opsional)"
-          className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
+          placeholder="Study notes (optional)"
+          className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm outline-none"
         />
 
         {mode !== 'manual' ? (
@@ -557,22 +578,69 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         </Button>
       </Card>
 
-      {/* 7-Day Mini Bar Chart (Pure SVG) */}
+      {/* Manage Topics (Edit & Delete) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            Topics ({topics.length})
+          </h2>
+        </div>
+        {topics.length === 0 ? (
+          <Card className="p-4 text-center text-xs text-[var(--text-secondary)]">
+            No custom topics yet. Tap + Topic to create one.
+          </Card>
+        ) : (
+          topics.map((topic) => (
+            <Card key={topic.id} className="flex items-center justify-between gap-2 p-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                  {topic.name}
+                </p>
+                <p className="text-[11px] text-[var(--text-secondary)] tabular-nums">
+                  Target: {topic.dailyTargetMinutes} min/day
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`Edit ${topic.name}`}
+                  onClick={() => openEditTopicSheet(topic)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-primary)]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${topic.name}`}
+                  onClick={() => void handleDeleteTopic(topic)}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/15 text-red-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </Card>
+          ))
+        )}
+      </div>
+
+      {/* 7-Day Mini Bar Chart */}
       <Card className="space-y-2.5 p-4">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">Last 7 Days</h2>
         <div className="flex h-20 items-end justify-between gap-2 pt-1">
-          {MOCK_7_DAY_BARS.map((bar, idx) => {
+          {weekBars.map((bar, idx) => {
             const hPct = Math.round((bar.minutes / maxBar) * 100);
-            const isToday = idx === MOCK_7_DAY_BARS.length - 1;
+            const isToday = idx === weekBars.length - 1;
             return (
               <div key={bar.label} className="flex flex-1 flex-col items-center gap-1">
                 <div className="flex h-14 w-full items-end">
                   <div
                     className={cn(
                       'w-full rounded-t-md transition-all',
-                      isToday ? 'bg-[var(--brand-primary)]' : 'bg-[var(--bg-surface-muted)]',
+                      isToday && bar.minutes > 0
+                        ? 'bg-[var(--brand-primary)]'
+                        : 'bg-[var(--bg-surface-muted)]',
                     )}
-                    style={{ height: `${Math.max(12, hPct)}%` }}
+                    style={{ height: `${Math.max(bar.minutes > 0 ? 12 : 6, hPct)}%` }}
                   />
                 </div>
                 <span className="text-[10px] font-medium text-[var(--text-secondary)]">
@@ -591,14 +659,14 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         </h2>
         {todaySessions.length === 0 ? (
           <Card className="p-4 text-center text-xs text-[var(--text-secondary)]">
-            Belum ada sesi fokus selesai hari ini.
+            No focus sessions completed today yet.
           </Card>
         ) : (
           todaySessions.map((session) => (
             <Card key={session.id} className="flex items-start justify-between gap-3 p-3.5">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                  {topicMap.get(session.topicId)?.name ?? 'Topik Fokus'}
+                  {topicMap.get(session.topicId)?.name ?? 'Focus Topic'}
                 </p>
                 {session.note ? (
                   <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{session.note}</p>
@@ -607,38 +675,41 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
                   {session.timeLabel} • {session.mode}
                 </p>
               </div>
-              <span className="shrink-0 rounded-full bg-[var(--brand-primary)]/10 px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-primary)] tabular-nums">
-                {session.durationMinutes} mnt
+              <span className="shrink-0 rounded-full bg-[var(--bg-surface-muted)] px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-text)] tabular-nums">
+                {session.durationMinutes}m
               </span>
             </Card>
           ))
         )}
       </div>
 
-      {/* Add Topic Sheet */}
+      {/* Add / Edit Topic Sheet */}
       <BottomSheet
         open={isTopicSheetOpen}
-        title="Tambah Topik Fokus"
-        onClose={() => setIsTopicSheetOpen(false)}
+        title={editingTopic ? 'Edit Focus Topic' : 'Add Focus Topic'}
+        onClose={() => {
+          setIsTopicSheetOpen(false);
+          setEditingTopic(null);
+        }}
       >
         <div className="space-y-3">
           <input
             type="text"
-            value={newTopicName}
-            onChange={(e) => setNewTopicName(e.target.value)}
-            placeholder="Nama topik (misal: Belajar SQL)"
-            className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
+            value={topicNameDraft}
+            onChange={(e) => setTopicNameDraft(e.target.value)}
+            placeholder="Topic name (e.g. Reading, SQL, Math)"
+            className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm outline-none"
           />
           <input
             type="number"
             min={5}
-            value={newTopicTarget}
-            onChange={(e) => setNewTopicTarget(e.target.value)}
-            placeholder="Target menit harian (misal: 60)"
-            className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm tabular-nums outline-none"
+            value={topicTargetDraft}
+            onChange={(e) => setTopicTargetDraft(e.target.value)}
+            placeholder="Daily target minutes (e.g. 60)"
+            className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
           />
           <Button fullWidth onClick={() => void handleSaveTopic()}>
-            Simpan Topik
+            {editingTopic ? 'Save Changes' : 'Save Topic'}
           </Button>
         </div>
       </BottomSheet>
