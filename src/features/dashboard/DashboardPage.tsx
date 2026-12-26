@@ -393,7 +393,7 @@ export function DashboardPage({
                 <p className="text-[11px] text-[var(--text-secondary)]">
                   {heroState.pendingDeclutterCount > 0
                     ? `${heroState.pendingDeclutterCount} items ready to discard, donate, or sell`
-                    : 'All clear — declutter box is hidden'}
+                    : 'All clear — no pending items to declutter'}
                 </p>
               </div>
             </div>

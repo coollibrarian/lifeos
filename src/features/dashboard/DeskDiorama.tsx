@@ -104,7 +104,6 @@ export function DeskDiorama({
     7,
     Math.max(1, Math.round(1 + heroState.budgetHealthRatio * 6)),
   );
-  const showDeclutterBox = heroState.pendingDeclutterCount > 0;
 
   return (
     <>
@@ -268,28 +267,26 @@ export function DeskDiorama({
           </group>
         </InteractiveGroup>
 
-        {/* 3. DECLUTTER: Cardboard Box (hidden when pendingDeclutterCount == 0) */}
-        {showDeclutterBox ? (
-          <InteractiveGroup
-            id="declutter"
-            position={[1.52, 0.02, -0.58]}
-            isSelected={selectedObject === 'declutter'}
-            onSelect={onSelectObject}
-          >
-            <BlobShadow radius={0.46} />
-            <RoundedBox args={[0.62, 0.46, 0.56]} radius={0.04} smoothness={2} position={[0, 0.23, 0]}>
-              <meshStandardMaterial color="#c99b6d" {...CLAY_MATERIAL} />
-            </RoundedBox>
-            <mesh position={[-0.24, 0.5, 0]} rotation={[0, 0, 0.5]}>
-              <boxGeometry args={[0.24, 0.035, 0.52]} />
-              <meshStandardMaterial color="#d8af84" {...CLAY_MATERIAL} />
-            </mesh>
-            <mesh position={[0.24, 0.5, 0]} rotation={[0, 0, -0.5]}>
-              <boxGeometry args={[0.24, 0.035, 0.52]} />
-              <meshStandardMaterial color="#d8af84" {...CLAY_MATERIAL} />
-            </mesh>
-          </InteractiveGroup>
-        ) : null}
+        {/* 3. DECLUTTER: Cardboard Box (always visible on the desk) */}
+        <InteractiveGroup
+          id="declutter"
+          position={[1.52, 0.02, -0.58]}
+          isSelected={selectedObject === 'declutter'}
+          onSelect={onSelectObject}
+        >
+          <BlobShadow radius={0.46} />
+          <RoundedBox args={[0.62, 0.46, 0.56]} radius={0.04} smoothness={2} position={[0, 0.23, 0]}>
+            <meshStandardMaterial color="#c99b6d" {...CLAY_MATERIAL} />
+          </RoundedBox>
+          <mesh position={[-0.24, 0.5, 0]} rotation={[0, 0, 0.5]}>
+            <boxGeometry args={[0.24, 0.035, 0.52]} />
+            <meshStandardMaterial color="#d8af84" {...CLAY_MATERIAL} />
+          </mesh>
+          <mesh position={[0.24, 0.5, 0]} rotation={[0, 0, -0.5]}>
+            <boxGeometry args={[0.24, 0.035, 0.52]} />
+            <meshStandardMaterial color="#d8af84" {...CLAY_MATERIAL} />
+          </mesh>
+        </InteractiveGroup>
 
         {/* 4. FOCUS + THEME SWITCH: Interactive Pull-Cord Desk Lamp */}
         <DeskLampWithCord

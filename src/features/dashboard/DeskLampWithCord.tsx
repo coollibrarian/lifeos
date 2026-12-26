@@ -239,8 +239,8 @@ export function DeskLampWithCord({
               <meshStandardMaterial color="#334155" roughness={0.72} metalness={0.1} />
             </mesh>
 
-            {/* Lamp Head attached cleanly at EXACT tip of Upper Arm [0, 0.48, 0] */}
-            <group position={[0, 0.48, 0]} rotation={[0, 0, -0.45]}>
+            {/* Lamp Head attached cleanly at EXACT tip of Upper Arm [0, 0.48, 0] — aimed left onto the Logbook */}
+            <group position={[0, 0.48, 0]} rotation={[0, 0, -1.32]}>
               {/* Neck hinge */}
               <mesh>
                 <sphereGeometry args={[0.038, 14, 14]} />
@@ -289,17 +289,17 @@ export function DeskLampWithCord({
                 />
               </mesh>
 
-              {/* Soft Warm Light & Cone Beam strictly aligned under the shade */}
+              {/* Soft Warm Light & Cone Beam strictly aligned under the shade toward the Logbook */}
               <pointLight
                 ref={pointLightRef}
-                position={[0, -0.32, 0]}
+                position={[0, -0.34, 0]}
                 color="#fcd34d"
                 intensity={targetLightIntensity}
-                distance={4.6}
-                decay={1.8}
+                distance={5.0}
+                decay={1.6}
               />
-              <mesh position={[0, -0.78, 0]} raycast={() => null}>
-                <coneGeometry args={[0.68, 0.9, 28, 1, true]} />
+              <mesh position={[0, -0.82, 0]} raycast={() => null}>
+                <coneGeometry args={[0.72, 1.0, 28, 1, true]} />
                 <meshBasicMaterial
                   ref={coneMatRef}
                   color="#fde68a"
@@ -310,8 +310,8 @@ export function DeskLampWithCord({
                 />
               </mesh>
 
-              {/* Anchored Pull-Cord Switch hanging from front-outer shade rim in clear open space */}
-              <group position={[-0.14, -0.34, 0.12]} rotation={[0, 0, -(-0.34 + 1.05 - 0.45)]}>
+              {/* Anchored Pull-Cord Switch hanging straight down from front-outer shade rim */}
+              <group position={[0.14, -0.34, 0.12]} rotation={[0, 0, -(-0.34 + 1.05 - 1.32)]}>
                 {/* Small brass eyelet grommet */}
                 <mesh position={[0, 0.005, 0]}>
                   <cylinderGeometry args={[0.016, 0.016, 0.02, 12]} />
