@@ -213,6 +213,75 @@ export function DeclutterNavIcon({ active = true, className = 'h-6 w-6' }: NavIc
   );
 }
 
+export function ExpenseActionIcon({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect x="3.5" y="5.5" width="17" height="13" rx="3" fill="#fde8e1" stroke="#c8644a" strokeWidth="1.5" />
+      <path d="M3.5 9.5h17" stroke="#c8644a" strokeWidth="1.5" />
+      <path d="M12 12.2v4.3M9.8 14.3l2.2 2.2 2.2-2.2" stroke="#c8644a" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function FocusActionIcon({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <circle cx="12" cy="13" r="7.5" fill="#dce7e3" stroke="#2f5d50" strokeWidth="1.5" />
+      <path d="M9.5 3.5h5M12 3.5v2" stroke="#2f5d50" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M10.2 10.2l5 2.8-5 2.8v-5.6z" fill="#2f5d50" />
+    </svg>
+  );
+}
+
+export function WishlistActionIcon({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect x="4.5" y="9" width="15" height="10.5" rx="2.2" fill="#fef3c7" stroke="#b45309" strokeWidth="1.5" />
+      <rect x="3.5" y="6.2" width="17" height="3.2" rx="1.2" fill="#fde68a" stroke="#b45309" strokeWidth="1.4" />
+      <path d="M12 6.2v13.3" stroke="#e07a5f" strokeWidth="2.1" />
+      <circle cx="10.2" cy="4.6" r="1.6" stroke="#e07a5f" strokeWidth="1.4" />
+      <circle cx="13.8" cy="4.6" r="1.6" stroke="#e07a5f" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+export function LogbookActionIcon({ className = 'h-6 w-6' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect x="4.5" y="4" width="13.5" height="16" rx="2.4" fill="#dbeafe" stroke="#2563eb" strokeWidth="1.5" />
+      <path d="M8 9h6.5M8 12.5h5M8 16h3.5" stroke="#2563eb" strokeWidth="1.4" strokeLinecap="round" />
+      <path d="M14.5 16.5l4.2-4.2 1.8 1.8-4.2 4.2-2.2.4.4-2.2z" fill="#e07a5f" stroke="#9a3412" strokeWidth="1" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function ExpenseHeroIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="3.2" fill="#fed7aa" fillOpacity="0.32" stroke="#fdba74" strokeWidth="1.7" />
+      <path d="M12 8.5v7M8.8 12.6L12 15.8l3.2-3.2" stroke="#ffedd5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IncomeHeroIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="3.2" fill="#a7f3d0" fillOpacity="0.32" stroke="#6ee7b7" strokeWidth="1.7" />
+      <path d="M12 15.5v-7M8.8 11.4L12 8.2l3.2 3.2" stroke="#ecfdf5" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function TransferHeroIcon({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="3.2" fill="#bae6fd" fillOpacity="0.3" stroke="#7dd3fc" strokeWidth="1.7" />
+      <path d="M7.5 10h9l-2.2-2.2M16.5 14h-9l2.2 2.2" stroke="#e0f2fe" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function renderTabIcon(tab: AppTab, active: boolean) {
   switch (tab) {
     case 'dashboard':

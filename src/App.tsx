@@ -3,6 +3,7 @@ import { Settings } from 'lucide-react';
 
 import { renderTabIcon } from '@/components/ui/NavIcons';
 import { Toast, type ToastMessage } from '@/components/shared/Toast';
+import { LoadingScreen3D } from '@/components/shared/LoadingScreen3D';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { MOCK_DASHBOARD_HERO_STATE } from '@/features/dashboard/mock';
 import { FinancePage } from '@/features/finance/FinancePage';
@@ -43,7 +44,13 @@ export function App() {
   const [isLoading, setIsLoading] = useState<boolean>(isTauriRuntime());
   const [isUsingMockData, setIsUsingMockData] = useState<boolean>(!isTauriRuntime());
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [splashKey, setSplashKey] = useState<number>(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const handleFinishSplash = useCallback(() => {
+    setShowSplash(false);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -92,8 +99,21 @@ export function App() {
     void refreshHeroState();
   }, [refreshHeroState]);
 
+  const handleTriggerSync = useCallback(() => {
+    setSplashKey((k) => k + 1);
+    setShowSplash(true);
+    void refreshHeroState();
+  }, [refreshHeroState]);
+
   return (
     <div className="relative mx-auto min-h-[100dvh] w-full max-w-md bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-xs transition-colors duration-200">
+      <LoadingScreen3D
+        key={splashKey}
+        visible={showSplash}
+        durationMs={5500}
+        theme={theme}
+        onFinish={handleFinishSplash}
+      />
       <Toast toast={toast} />
 
       {/* Settings trigger button */}
@@ -115,6 +135,7 @@ export function App() {
             isLoading={isLoading}
             onToggleTheme={toggleTheme}
             onToggleHideBalance={() => setHideBalance((prev) => !prev)}
+            onTriggerSync={handleTriggerSync}
             onNavigateTab={setActiveTab}
           />
         ) : activeTab === 'finance' ? (

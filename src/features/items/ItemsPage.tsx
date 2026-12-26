@@ -995,13 +995,9 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
 
   return (
     <section className="space-y-4 px-4 pt-5 pb-24">
-      {/* 1. Header */}
-      <div className="flex items-center justify-between pr-10">
+      {/* 1. Clean Header (only page title) */}
+      <div className="pr-10">
         <h1 className="text-xl font-bold text-[var(--text-primary)]">Items</h1>
-        <Button onClick={openAddSheet}>
-          <Plus className="h-4 w-4" />
-          <span>Add</span>
-        </Button>
       </div>
 
       {/* 2. Segmented Tab with counts */}
@@ -1087,19 +1083,25 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         </div>
       )}
 
-      {/* 4. Search & Filter Bar */}
+      {/* 4. Search + Add + Filter Bar */}
       <div className="space-y-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              activeFlow === 'wishlist' ? 'Search wishlist...' : 'Search declutter items...'
-            }
-            className="min-h-[40px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-9 text-xs outline-none"
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                activeFlow === 'wishlist' ? 'Search wishlist...' : 'Search declutter items...'
+              }
+              className="min-h-[42px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-9 text-xs outline-none"
+            />
+          </div>
+          <Button onClick={openAddSheet} className="min-h-[42px] shrink-0 px-3.5 text-xs">
+            <Plus className="h-4 w-4" />
+            <span>Add</span>
+          </Button>
         </div>
 
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">

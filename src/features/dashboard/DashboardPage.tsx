@@ -1,23 +1,19 @@
 import { useState } from 'react';
-import {
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Minus,
-  Play,
-  Plus,
-  PenLine,
-} from 'lucide-react';
+import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import {
   DeclutterNavIcon,
+  ExpenseActionIcon,
   FinanceNavIcon,
+  FocusActionIcon,
   FocusNavIcon,
   ItemsNavIcon,
+  LogbookActionIcon,
   LogbookNavIcon,
+  WishlistActionIcon,
 } from '@/components/ui/NavIcons';
 import { formatIdr, formatMinutesToHours } from '@/utils/format';
 import { HeroCanvas3D } from './HeroCanvas3D';
@@ -30,6 +26,7 @@ interface DashboardPageProps {
   isLoading: boolean;
   onToggleTheme: () => void;
   onToggleHideBalance: () => void;
+  onTriggerSync: () => void;
   onNavigateTab: (tab: AppTab) => void;
 }
 
@@ -106,6 +103,7 @@ export function DashboardPage({
   isLoading,
   onToggleTheme,
   onToggleHideBalance,
+  onTriggerSync,
   onNavigateTab,
 }: DashboardPageProps) {
   const [selectedObject, setSelectedObject] = useState<DioramaObjectId | null>(null);
@@ -129,9 +127,14 @@ export function DashboardPage({
           onToggleTheme={onToggleTheme}
         />
 
-        {/* Header: Custom LIFEOS Logo + Today's Date + Privacy Toggle */}
+        {/* Header: Clickable LIFEOS Logo (triggers 3D sync screen) + Today's Date */}
         <div className="pointer-events-none absolute inset-x-4 top-4 flex items-center justify-between pr-11">
-          <div className="inline-flex items-center gap-2 rounded-xl bg-[var(--bg-surface)]/92 px-2.5 py-1.5 shadow-xs">
+          <button
+            type="button"
+            onClick={onTriggerSync}
+            aria-label="Sync workspace"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-xl bg-[var(--bg-surface)]/92 px-2.5 py-1.5 shadow-xs transition active:scale-[0.97]"
+          >
             <svg viewBox="0 0 32 32" className="h-5 w-5 shrink-0" aria-hidden="true">
               <g transform="rotate(-7 16 16)">
                 <rect x="3" y="4.5" width="18" height="6.2" rx="2.6" fill="var(--brand-text)" />
@@ -140,7 +143,7 @@ export function DashboardPage({
                 <rect x="3" y="21.3" width="26" height="6.2" rx="2.6" fill="var(--brand-text)" />
               </g>
             </svg>
-            <div className="leading-none">
+            <div className="text-left leading-none">
               <span className="block text-[11px] font-bold tracking-[0.12em] text-[var(--text-primary)]">
                 LIFEOS
               </span>
@@ -148,15 +151,6 @@ export function DashboardPage({
                 {getTodayShortLabel()}
               </span>
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onToggleHideBalance}
-            aria-label={hideBalance ? 'Show balances' : 'Hide balances'}
-            className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-surface)]/90 text-[var(--text-secondary)] shadow-xs transition hover:text-[var(--brand-primary)]"
-          >
-            {hideBalance ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
       </div>
@@ -164,31 +158,46 @@ export function DashboardPage({
       {/* 2D Floating Summary Bar — anchored cleanly above Bottom Nav with zero dead gap */}
       <div className="relative z-10 -mt-5 shrink-0 px-4 pt-0 pb-3">
         <div className="grid grid-cols-2 gap-2.5">
-          {/* Balance (Forest Green visual anchor) */}
-          <button
-            type="button"
+          {/* Balance (Forest Green visual anchor with tucked Eye toggle) */}
+          <div
+            role="button"
+            tabIndex={0}
             onClick={() => setSelectedObject('finance')}
-            className="text-left"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') setSelectedObject('finance');
+            }}
+            className="h-full cursor-pointer rounded-2xl bg-[var(--brand-primary)] p-3.5 text-left text-white shadow-sm transition active:scale-[0.98]"
           >
-            <div className="h-full rounded-2xl bg-[var(--brand-primary)] p-3.5 text-white shadow-sm transition active:scale-[0.98]">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-white/80">
+            <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-white/85">
                 <FinanceNavIcon active className="h-4 w-4" />
                 <span>Balance</span>
               </div>
-              {isLoading ? (
-                <div className="mt-2 h-6 w-28 animate-pulse rounded-md bg-white/20" />
-              ) : (
-                <>
-                  <p className="mt-1.5 text-base font-bold tabular-nums">
-                    {money(heroState.totalBalanceIdr)}
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-white/75 tabular-nums">
-                    Safe to spend {money(safeToSpend)}
-                  </p>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleHideBalance();
+                }}
+                aria-label={hideBalance ? 'Show balances' : 'Hide balances'}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+              >
+                {hideBalance ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
             </div>
-          </button>
+            {isLoading ? (
+              <div className="mt-2 h-6 w-28 animate-pulse rounded-md bg-white/20" />
+            ) : (
+              <>
+                <p className="mt-1.5 text-base font-bold tabular-nums">
+                  {money(heroState.totalBalanceIdr)}
+                </p>
+                <p className="mt-0.5 text-[10px] text-white/75 tabular-nums">
+                  Safe to spend {money(safeToSpend)}
+                </p>
+              </>
+            )}
+          </div>
 
           {/* Focus with mini progress bar */}
           <button
@@ -294,38 +303,38 @@ export function DashboardPage({
           </Card>
         </button>
 
-        {/* Compact 4-button Quick Action bar */}
+        {/* Compact 4-button Quick Action bar with custom 2D duotone icons */}
         <div className="mt-3 grid grid-cols-4 gap-2">
           <button
             type="button"
             onClick={() => onNavigateTab('finance')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
           >
-            <Minus className="h-4 w-4 text-[var(--brand-accent)]" />
+            <ExpenseActionIcon className="h-6 w-6" />
             <span>Expense</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('focus')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
           >
-            <Play className="h-4 w-4 text-[var(--brand-primary)]" />
+            <FocusActionIcon className="h-6 w-6" />
             <span>Focus</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('items')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
           >
-            <Plus className="h-4 w-4 text-[var(--color-warning)]" />
+            <WishlistActionIcon className="h-6 w-6" />
             <span>Wishlist</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('logbook')}
-            className="flex flex-col items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
+            className="flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-2.5 text-[11px] font-medium text-[var(--text-primary)] shadow-xs transition active:scale-[0.97]"
           >
-            <PenLine className="h-4 w-4 text-[var(--color-info)]" />
+            <LogbookActionIcon className="h-6 w-6" />
             <span>Logbook</span>
           </button>
         </div>

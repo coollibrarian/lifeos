@@ -338,41 +338,48 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
 
   return (
     <section className="space-y-4 px-4 pt-5 pb-24">
-      {/* Header + Date Navigator */}
-      <div className="flex items-center justify-between gap-2 pr-10">
+      {/* Clean Header (only page title) */}
+      <div className="pr-10">
         <h1 className="text-xl font-bold text-[var(--text-primary)]">Logbook</h1>
-        <div className="flex items-center gap-1">
-          <div className="flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 shadow-xs">
-            <button
-              type="button"
-              aria-label="Hari sebelumnya"
-              onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-stone-100"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="min-w-[82px] text-center text-xs font-semibold text-[var(--text-primary)]">
-              {formatReadableDate(selectedDate)}
-            </span>
-            <button
-              type="button"
-              aria-label="Hari berikutnya"
-              onClick={() => setSelectedDate((d) => shiftDate(d, 1))}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-stone-100"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+      </div>
+
+      {/* Date Navigator Bar placed neatly below title */}
+      <Card className="flex items-center justify-between gap-2 p-2.5">
+        <div className="flex flex-1 items-center justify-between rounded-xl bg-[var(--bg-surface-muted)] px-1.5 py-1">
           <button
             type="button"
-            aria-label="Buka kalender arsip"
-            onClick={() => setShowCalendarPopup((prev) => !prev)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] shadow-xs"
+            aria-label="Previous day"
+            onClick={() => setSelectedDate((d) => shiftDate(d, -1))}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
           >
-            <Calendar className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="text-xs font-semibold text-[var(--text-primary)]">
+            {formatReadableDate(selectedDate)}
+          </span>
+          <button
+            type="button"
+            aria-label="Next day"
+            onClick={() => setSelectedDate((d) => shiftDate(d, 1))}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-surface)]"
+          >
+            <ChevronRight className="h-4 w-4" />
           </button>
         </div>
-      </div>
+        <button
+          type="button"
+          aria-label="Open calendar archive"
+          onClick={() => setShowCalendarPopup((prev) => !prev)}
+          className={cn(
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition',
+            showCalendarPopup
+              ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] text-[var(--text-primary)]',
+          )}
+        >
+          <Calendar className="h-4 w-4" />
+        </button>
+      </Card>
 
       {/* Full Monthly Calendar Grid */}
       {showCalendarPopup ? (

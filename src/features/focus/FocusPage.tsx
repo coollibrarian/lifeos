@@ -356,17 +356,9 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
 
   return (
     <section className="space-y-4 px-4 pt-5 pb-24">
-      {/* Header */}
-      <div className="flex items-center justify-between pr-10">
+      {/* Clean Header (only page title) */}
+      <div className="pr-10">
         <h1 className="text-xl font-bold text-[var(--text-primary)]">Focus &amp; Study</h1>
-        <button
-          type="button"
-          onClick={openAddTopicSheet}
-          className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
-        >
-          <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
-          Topic
-        </button>
       </div>
 
       {/* Progress Summary */}
@@ -584,6 +576,14 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">
             Topics ({topics.length})
           </h2>
+          <button
+            type="button"
+            onClick={openAddTopicSheet}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
+          >
+            <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+            Topic
+          </button>
         </div>
         {topics.length === 0 ? (
           <Card className="p-4 text-center text-xs text-[var(--text-secondary)]">

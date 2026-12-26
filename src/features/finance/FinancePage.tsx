@@ -42,6 +42,11 @@ import { clampRatio, formatIdr } from '@/utils/format';
 import { CategoryBreakdownBar, type CategorySlice } from './CategoryBreakdownBar';
 import { CashflowChart } from './CashflowChart';
 import {
+  ExpenseHeroIcon,
+  IncomeHeroIcon,
+  TransferHeroIcon,
+} from '@/components/ui/NavIcons';
+import {
   CATEGORY_COLOR_OPTIONS,
   CATEGORY_ICON_OPTIONS,
   CategoryIcon,
@@ -69,7 +74,12 @@ interface QuickPreset {
   note: string;
 }
 
+type BudgetDistribution = 'daily' | 'weekly' | 'monthly';
+
 const BUDGET_STORAGE_KEY = 'lifeos_monthly_budget_idr';
+const BUDGET_DAILY_KEY = 'lifeos_daily_budget_idr';
+const BUDGET_WEEKLY_KEY = 'lifeos_weekly_budget_idr';
+const BUDGET_DIST_STORAGE_KEY = 'lifeos_budget_distribution';
 const DEFAULT_MONTHLY_BUDGET_IDR = 1_500_000;
 
 const QUICK_PRESETS: QuickPreset[] = [
@@ -226,6 +236,12 @@ function readStoredBudget(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MONTHLY_BUDGET_IDR;
 }
 
+function readStoredBudgetDist(): BudgetDistribution {
+  if (typeof window === 'undefined') return 'monthly';
+  const raw = window.localStorage.getItem(BUDGET_DIST_STORAGE_KEY);
+  return raw === 'daily' || raw === 'weekly' || raw === 'monthly' ? raw : 'monthly';
+}
+
 export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const todayStr = new Date().toISOString().slice(0, 10);
   const [selectedMonth, setSelectedMonth] = useState<string>(todayStr.slice(0, 7));
@@ -237,6 +253,27 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const [transactions, setTransactions] = useState<Transaction[]>(MOCK_TXS);
   const [wishlistItems, setWishlistItems] = useState<PersonalItem[]>([]);
   const [monthlyBudgetIdr, setMonthlyBudgetIdr] = useState<number>(readStoredBudget);
+  const [dailyBudgetIdr, setDailyBudgetIdr] = useState<number>(() => {
+    if (typeof window === 'undefined') return Math.round(DEFAULT_MONTHLY_BUDGET_IDR / 30);
+    const raw = window.localStorage.getItem(BUDGET_DAILY_KEY);
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    return Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : Math.round(readStoredBudget() / 30);
+  });
+  const [weeklyBudgetIdr, setWeeklyBudgetIdr] = useState<number>(() => {
+    if (typeof window === 'undefined') return Math.round(DEFAULT_MONTHLY_BUDGET_IDR / 4);
+    const raw = window.localStorage.getItem(BUDGET_WEEKLY_KEY);
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    return Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : Math.round(readStoredBudget() / 4);
+  });
+  const [budgetDistribution, setBudgetDistribution] =
+    useState<BudgetDistribution>(readStoredBudgetDist);
+  const [budgetDistDraft, setBudgetDistDraft] = useState<BudgetDistribution>(budgetDistribution);
+  const [dailyDraft, setDailyDraft] = useState<string>(String(dailyBudgetIdr));
+  const [weeklyDraft, setWeeklyDraft] = useState<string>(String(weeklyBudgetIdr));
 
   // Filters & Search
   const [txFilter, setTxFilter] = useState<'all' | TransactionType>('all');
@@ -816,17 +853,34 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   };
 
   const handleSaveBudget = () => {
-    const parsed = Number.parseInt(budgetDraft.replace(/\D/g, ''), 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      onToast('Budget limit must be greater than Rp 0.', 'error');
+    const parsedDaily = Number.parseInt(dailyDraft.replace(/\D/g, ''), 10);
+    const parsedWeekly = Number.parseInt(weeklyDraft.replace(/\D/g, ''), 10);
+    const parsedMonthly = Number.parseInt(budgetDraft.replace(/\D/g, ''), 10);
+    if (!Number.isFinite(parsedMonthly) || parsedMonthly <= 0) {
+      onToast('Monthly budget must be greater than Rp 0.', 'error');
       return;
     }
-    setMonthlyBudgetIdr(parsed);
+    const finalDaily =
+      Number.isFinite(parsedDaily) && parsedDaily > 0
+        ? parsedDaily
+        : Math.round(parsedMonthly / 30);
+    const finalWeekly =
+      Number.isFinite(parsedWeekly) && parsedWeekly > 0
+        ? parsedWeekly
+        : Math.round(parsedMonthly / 4);
+
+    setDailyBudgetIdr(finalDaily);
+    setWeeklyBudgetIdr(finalWeekly);
+    setMonthlyBudgetIdr(parsedMonthly);
+    setBudgetDistribution(budgetDistDraft);
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(BUDGET_STORAGE_KEY, String(parsed));
+      window.localStorage.setItem(BUDGET_DAILY_KEY, String(finalDaily));
+      window.localStorage.setItem(BUDGET_WEEKLY_KEY, String(finalWeekly));
+      window.localStorage.setItem(BUDGET_STORAGE_KEY, String(parsedMonthly));
+      window.localStorage.setItem(BUDGET_DIST_STORAGE_KEY, budgetDistDraft);
     }
     setIsBudgetSheetOpen(false);
-    onToast('Monthly budget updated.', 'success');
+    onToast('Budget limits saved.', 'success');
   };
 
   const handleSaveCategory = async () => {
@@ -869,46 +923,48 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
 
   return (
     <section className="space-y-4 px-4 pt-5 pb-24">
-      {/* Header with Month Picker & Privacy Eye */}
-      <div className="flex items-center justify-between gap-2 pr-10">
+      {/* Clean Header */}
+      <div className="flex items-center justify-between pr-10">
         <h1 className="text-xl font-bold text-[var(--text-primary)]">Finance</h1>
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 shadow-xs">
-            <button
-              type="button"
-              aria-label="Bulan sebelumnya"
-              onClick={() => setSelectedMonth((m) => shiftYearMonth(m, -1))}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-stone-100"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="min-w-[68px] text-center text-xs font-semibold text-[var(--text-primary)]">
-              {formatMonthLabel(selectedMonth)}
-            </span>
-            <button
-              type="button"
-              aria-label="Bulan berikutnya"
-              onClick={() => setSelectedMonth((m) => shiftYearMonth(m, 1))}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-stone-100"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-          <button
-            type="button"
-            aria-label={hideNumbers ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-            onClick={() => setHideNumbers((prev) => !prev)}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] shadow-xs"
-          >
-            {hideNumbers ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-        </div>
       </div>
 
-      {/* HERO CARD — Forest Green */}
+      {/* HERO CARD — Forest Green (Month Picker & Eye Toggle neatly inside) */}
       <div className="rounded-3xl bg-[var(--brand-primary)] p-5 text-white shadow-md">
-        <p className="text-xs font-medium text-white/75">Total Active Balance</p>
-        <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-white/80">Total Active Balance</p>
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center rounded-full bg-white/15 px-1 py-0.5">
+              <button
+                type="button"
+                aria-label="Previous month"
+                onClick={() => setSelectedMonth((m) => shiftYearMonth(m, -1))}
+                className="flex h-6 w-6 items-center justify-center rounded-full text-white/90 hover:bg-white/15"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="min-w-[62px] text-center text-[11px] font-semibold text-white">
+                {formatMonthLabel(selectedMonth)}
+              </span>
+              <button
+                type="button"
+                aria-label="Next month"
+                onClick={() => setSelectedMonth((m) => shiftYearMonth(m, 1))}
+                className="flex h-6 w-6 items-center justify-center rounded-full text-white/90 hover:bg-white/15"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              aria-label={hideNumbers ? 'Show amounts' : 'Hide amounts'}
+              onClick={() => setHideNumbers((prev) => !prev)}
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            >
+              {hideNumbers ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+        </div>
+        <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums">
           {maskIdr(totalBalance)}
         </p>
 
@@ -946,40 +1002,40 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           </div>
         </div>
 
-        {/* 3 Quick Action Buttons */}
+        {/* 3 Quick Action Buttons with custom 2D duotone icons */}
         <div className="mt-4 grid grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => openQuickTx('expense')}
-            className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-white/15 text-xs font-semibold text-white transition active:scale-[0.98]"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/15 text-xs font-semibold text-white transition active:scale-[0.98]"
           >
-            <ArrowUpRight className="h-3.5 w-3.5 text-orange-200" />
+            <ExpenseHeroIcon className="h-4.5 w-4.5 shrink-0" />
             <span>Expense</span>
           </button>
           <button
             type="button"
             onClick={() => openQuickTx('income')}
-            className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-white/15 text-xs font-semibold text-white transition active:scale-[0.98]"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/15 text-xs font-semibold text-white transition active:scale-[0.98]"
           >
-            <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-200" />
+            <IncomeHeroIcon className="h-4.5 w-4.5 shrink-0" />
             <span>Income</span>
           </button>
           <button
             type="button"
             onClick={() => openQuickTx('transfer')}
-            className="flex min-h-[42px] items-center justify-center gap-1 rounded-xl bg-white/15 text-xs font-semibold text-white transition active:scale-[0.98]"
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-white/15 text-xs font-semibold text-white transition active:scale-[0.98]"
           >
-            <ArrowLeftRight className="h-3.5 w-3.5 text-sky-200" />
+            <TransferHeroIcon className="h-4.5 w-4.5 shrink-0" />
             <span>Transfer</span>
           </button>
         </div>
       </div>
 
-      {/* Budget Guard Bar (with explicit Edit button) */}
+      {/* Budget Guard Bar (with explicit Edit button & distribution hint) */}
       <Card className="space-y-2 p-3.5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-[var(--text-primary)]">
-            Monthly Budget ({budgetUsedPct}% used)
+            Budget ({budgetUsedPct}% used • {budgetDistribution})
           </span>
           <div className="flex items-center gap-2">
             <span className="font-semibold text-[var(--brand-text)] tabular-nums">
@@ -988,6 +1044,9 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
             <button
               type="button"
               onClick={() => {
+                setBudgetDistDraft(budgetDistribution);
+                setDailyDraft(String(dailyBudgetIdr));
+                setWeeklyDraft(String(weeklyBudgetIdr));
                 setBudgetDraft(String(monthlyBudgetIdr));
                 setIsBudgetSheetOpen(true);
               }}
@@ -1012,7 +1071,9 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           />
         </div>
         <p className="text-[11px] text-[var(--text-secondary)] tabular-nums">
-          Safe daily limit: <span className="font-semibold text-[var(--text-primary)]">{maskIdr(safeDailyLimit)}/day</span> ({daysLeft} days left)
+          Safe daily limit: <span className="font-semibold text-[var(--text-primary)]">{maskIdr(safeDailyLimit)}/day</span>
+          {' • '}
+          {maskIdr(Math.floor(safeDailyLimit * 7))}/wk ({daysLeft}d left)
         </p>
       </Card>
 
@@ -1672,24 +1733,102 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
       </BottomSheet>
 
-      {/* Monthly Budget Guard Sheet */}
+      {/* Monthly Budget Guard Sheet with separate Daily / Weekly / Monthly input fields */}
       <BottomSheet
         open={isBudgetSheetOpen}
-        title="Set Monthly Budget Limit"
-        subtitle="Stored locally without changing database schema"
+        title="Set Spending Budget"
+        subtitle="Fill in your daily, weekly, and monthly limits"
         onClose={() => setIsBudgetSheetOpen(false)}
       >
         <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--bg-surface-muted)] p-1">
+            {([
+              { id: 'daily', label: 'Daily' },
+              { id: 'weekly', label: 'Weekly' },
+              { id: 'monthly', label: 'Monthly' },
+            ] as const).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setBudgetDistDraft(option.id)}
+                className={cn(
+                  'min-h-[34px] rounded-lg text-xs font-semibold transition',
+                  budgetDistDraft === option.id
+                    ? 'bg-[var(--brand-primary)] text-white'
+                    : 'text-[var(--text-primary)]',
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Spending Limit / Month (Rp)</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              Daily Budget (Rp / day)
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={dailyDraft}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setDailyDraft(raw);
+                const val = Number.parseInt(raw.replace(/\D/g, ''), 10);
+                if (Number.isFinite(val) && val > 0) {
+                  setWeeklyDraft(String(val * 7));
+                  setBudgetDraft(String(val * 30));
+                }
+              }}
+              placeholder="50000"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              Weekly Budget (Rp / week)
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={weeklyDraft}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setWeeklyDraft(raw);
+                const val = Number.parseInt(raw.replace(/\D/g, ''), 10);
+                if (Number.isFinite(val) && val > 0) {
+                  setDailyDraft(String(Math.round(val / 7)));
+                  setBudgetDraft(String(val * 4));
+                }
+              }}
+              placeholder="350000"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-medium text-[var(--text-secondary)]">
+              Monthly Budget (Rp / month)
+            </span>
             <input
               type="text"
               inputMode="numeric"
               value={budgetDraft}
-              onChange={(e) => setBudgetDraft(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
+              onChange={(e) => {
+                const raw = e.target.value;
+                setBudgetDraft(raw);
+                const val = Number.parseInt(raw.replace(/\D/g, ''), 10);
+                if (Number.isFinite(val) && val > 0) {
+                  setDailyDraft(String(Math.round(val / 30)));
+                  setWeeklyDraft(String(Math.round(val / 4)));
+                }
+              }}
+              placeholder="1500000"
+              className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-subtle)] bg-transparent px-3 text-sm tabular-nums outline-none"
             />
           </label>
+
           <Button fullWidth onClick={handleSaveBudget}>
             Save Budget
           </Button>
