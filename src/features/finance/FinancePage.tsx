@@ -20,6 +20,7 @@ import {
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import {
   allocateSavingGoal,
   createTransaction,
@@ -1248,19 +1249,23 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
       </div>
 
-      {/* Category Breakdown SVG Chart */}
-      <CategoryBreakdownBar
-        slices={categorySlices}
-        totalExpense={monthlyExpense}
-        hideNumbers={hideNumbers}
-      />
+      {/* Category Breakdown Recharts Donut */}
+      <ScrollReveal>
+        <CategoryBreakdownBar
+          slices={categorySlices}
+          totalExpense={monthlyExpense}
+          hideNumbers={hideNumbers}
+        />
+      </ScrollReveal>
 
-      {/* Weekly / Monthly / Yearly Cashflow Chart */}
-      <CashflowChart
-        transactions={transactions}
-        selectedMonth={selectedMonth}
-        hideNumbers={hideNumbers}
-      />
+      {/* Weekly / Monthly / Yearly Cashflow Recharts Bar Chart */}
+      <ScrollReveal delayMs={60}>
+        <CashflowChart
+          transactions={transactions}
+          selectedMonth={selectedMonth}
+          hideNumbers={hideNumbers}
+        />
+      </ScrollReveal>
 
       {/* Quick Presets */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">

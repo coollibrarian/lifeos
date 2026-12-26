@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   Save,
   Copy,
   ChevronLeft,
@@ -12,6 +21,7 @@ import {
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import {
   isTauriRuntime,
   listLogbooksByMonth,
@@ -322,17 +332,6 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
     }));
   }, [archive, moodScore, energyScore]);
 
-  const toPolyline = (values: number[]) => {
-    if (values.length <= 1) return `50,${50 - (values[0] ?? 3) * 8}`;
-    return values
-      .map((val, idx) => {
-        const x = (idx / (values.length - 1)) * 100;
-        const y = 50 - ((val - 1) / 4) * 40;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
-  };
-
   const charHintClass = (len: number) =>
     len >= 100 ? 'text-emerald-700 font-semibold' : 'text-[var(--text-secondary)]';
 
@@ -610,46 +609,75 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
         </div>
       </Card>
 
-      {/* 7-Day Mood vs Energy Line Chart (Pure Offline SVG) */}
-      <Card className="space-y-2 p-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-            Mood vs Energy Trend
-          </h2>
-          <div className="flex items-center gap-2 text-[10px] text-[var(--text-secondary)]">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[var(--brand-primary)]" /> Mood
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" /> Energi
-            </span>
+      {/* 7-Day Mood vs Energy Line Chart (Recharts) */}
+      <ScrollReveal>
+        <Card className="space-y-2 p-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Mood vs Energy Trend
+            </h2>
+            <div className="flex items-center gap-2 text-[10px] text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[var(--brand-primary)]" /> Mood
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" /> Energy
+              </span>
+            </div>
           </div>
-        </div>
-        <svg viewBox="0 0 100 56" className="h-20 w-full overflow-visible">
-          <polyline
-            fill="none"
-            stroke="#2f5d50"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={toPolyline(trendPoints.map((p) => p.mood))}
-          />
-          <polyline
-            fill="none"
-            stroke="#e07a5f"
-            strokeWidth="2"
-            strokeDasharray="3 2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={toPolyline(trendPoints.map((p) => p.energy))}
-          />
-        </svg>
-        <div className="flex justify-between text-[10px] text-[var(--text-secondary)]">
-          {trendPoints.map((p) => (
-            <span key={p.label}>{p.label}</span>
-          ))}
-        </div>
-      </Card>
+          <div className="h-36 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={trendPoints} margin={{ top: 8, right: 8, left: -26, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={[1, 5]}
+                  ticks={[1, 3, 5]}
+                  tick={{ fill: 'var(--text-secondary)', fontSize: 9 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: '10px',
+                    fontSize: '11px',
+                    color: 'var(--text-primary)',
+                  }}
+                  itemStyle={{ color: 'var(--text-primary)' }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="mood"
+                  name="Mood"
+                  stroke="#2f5d50"
+                  strokeWidth={2.5}
+                  dot={{ r: 3, fill: '#2f5d50' }}
+                  activeDot={{ r: 5 }}
+                  animationDuration={650}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="energy"
+                  name="Energy"
+                  stroke="#e07a5f"
+                  strokeWidth={2.5}
+                  strokeDasharray="4 3"
+                  dot={{ r: 3, fill: '#e07a5f' }}
+                  activeDot={{ r: 5 }}
+                  animationDuration={650}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </ScrollReveal>
 
       {/* Confirm Clear All Text Sheet */}
       <BottomSheet

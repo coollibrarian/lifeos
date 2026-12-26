@@ -104,7 +104,6 @@ export function DeskDiorama({
     7,
     Math.max(1, Math.round(1 + heroState.budgetHealthRatio * 6)),
   );
-  const showPriorityTag = heroState.highPriorityWishlistCount > 0;
   const showDeclutterBox = heroState.pendingDeclutterCount > 0;
 
   return (
@@ -267,18 +266,6 @@ export function DeskDiorama({
               <meshStandardMaterial color="#e07a5f" {...CLAY_MATERIAL} />
             </mesh>
           </group>
-          {/* Priority Tag positioned completely outside the lid overhang (zero clipping) */}
-          {showPriorityTag ? (
-            <group position={[0.37, 0.25, 0.22]} rotation={[0.08, 0.48, -0.12]}>
-              <RoundedBox args={[0.15, 0.2, 0.024]} radius={0.02} smoothness={2}>
-                <meshStandardMaterial color="#f59e0b" {...CLAY_MATERIAL} />
-              </RoundedBox>
-              <mesh position={[0, 0.068, 0.015]}>
-                <cylinderGeometry args={[0.016, 0.016, 0.008, 12]} />
-                <meshStandardMaterial color="#faf3eb" {...CLAY_MATERIAL} />
-              </mesh>
-            </group>
-          ) : null}
         </InteractiveGroup>
 
         {/* 3. DECLUTTER: Cardboard Box (hidden when pendingDeclutterCount == 0) */}

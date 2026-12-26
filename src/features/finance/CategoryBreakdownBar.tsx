@@ -1,3 +1,5 @@
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
+
 import { Card } from '@/components/ui/Card';
 import { formatIdr } from '@/utils/format';
 import { CategoryIcon } from './CategoryIcon';
@@ -22,7 +24,7 @@ export function CategoryBreakdownBar({
   totalExpense,
   hideNumbers,
 }: CategoryBreakdownBarProps) {
-  const mask = (value: number) => (hideNumbers ? 'Rp ••••••' : formatIdr(value));
+  const mask = (value: number): string => (hideNumbers ? 'Rp ••••••' : formatIdr(value));
 
   return (
     <Card className="space-y-3 p-4">
@@ -40,39 +42,48 @@ export function CategoryBreakdownBar({
           No expenses recorded for this month yet.
         </p>
       ) : (
-        <>
-          {/* 100% offline pure SVG horizontal stacked bar */}
-          <svg
-            viewBox="0 0 100 6"
-            className="h-3 w-full overflow-hidden rounded-full bg-[var(--bg-surface-muted)]"
-            role="img"
-            aria-label="Expense breakdown by category"
-          >
-            {(() => {
-              let offset = 0;
-              return slices.map((slice) => {
-                const width = Math.max(0, (slice.amount / totalExpense) * 100);
-                const x = offset;
-                offset += width;
-                return (
-                  <rect
-                    key={slice.id}
-                    x={x}
-                    y={0}
-                    width={width}
-                    height={6}
-                    fill={slice.color}
-                  />
-                );
-              });
-            })()}
-          </svg>
+        <div className="grid grid-cols-[120px_1fr] items-center gap-3">
+          <div className="h-[116px] w-[120px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={slices}
+                  dataKey="amount"
+                  nameKey="name"
+                  innerRadius={34}
+                  outerRadius={52}
+                  paddingAngle={2}
+                  stroke="none"
+                  animationDuration={650}
+                >
+                  {slices.map((slice) => (
+                    <Cell key={slice.id} fill={slice.color} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value: unknown) => mask(typeof value === 'number' ? value : 0)}
+                  contentStyle={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: '10px',
+                    fontSize: '11px',
+                    color: 'var(--text-primary)',
+                  }}
+                  itemStyle={{ color: 'var(--text-primary)' }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
 
-          <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+          <div className="space-y-1.5">
             {slices.map((slice) => (
               <div key={slice.id} className="flex items-center justify-between gap-2 text-xs">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <CategoryIcon icon={slice.icon} color={slice.color} className="h-4 w-4 shrink-0" />
+                  <CategoryIcon
+                    icon={slice.icon}
+                    color={slice.color}
+                    className="h-4 w-4 shrink-0"
+                  />
                   <span className="truncate text-[var(--text-secondary)]">{slice.name}</span>
                 </div>
                 <span className="shrink-0 font-semibold text-[var(--text-primary)] tabular-nums">
@@ -81,7 +92,7 @@ export function CategoryBreakdownBar({
               </div>
             ))}
           </div>
-        </>
+        </div>
       )}
     </Card>
   );

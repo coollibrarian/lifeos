@@ -17,6 +17,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'three-vendor': ['three', '@react-three/fiber', '@react-three/drei'],
+          'charts-vendor': ['recharts'],
         },
       },
     },

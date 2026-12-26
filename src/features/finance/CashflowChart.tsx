@@ -1,4 +1,13 @@
 import { useMemo, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 
 import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/cn';
@@ -19,7 +28,27 @@ interface BarBucket {
   expense: number;
 }
 
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function formatAxisIdr(value: number): string {
+  if (value <= 0) return '0';
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1)}M`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+}
 
 function shiftYearMonth(yearMonth: string, delta: number): string {
   const [y, m] = yearMonth.split('-').map((n) => Number.parseInt(n, 10));
@@ -33,13 +62,12 @@ export function CashflowChart({
   hideNumbers,
 }: CashflowChartProps) {
   const [period, setPeriod] = useState<ChartPeriod>('monthly');
-  const mask = (value: number) => (hideNumbers ? 'Rp •••' : formatIdr(value));
+  const mask = (value: number): string => (hideNumbers ? 'Rp •••' : formatIdr(value));
 
   const { buckets, totalIncome, totalExpense } = useMemo(() => {
     let data: BarBucket[] = [];
 
     if (period === 'weekly') {
-      // 4 weeks inside the selected month
       data = [
         { label: 'W1', income: 0, expense: 0 },
         { label: 'W2', income: 0, expense: 0 },
@@ -54,7 +82,6 @@ export function CashflowChart({
         if (tx.type === 'expense') data[idx].expense += tx.amount;
       }
     } else if (period === 'monthly') {
-      // Last 6 months ending at selectedMonth
       const months: string[] = [];
       for (let i = -5; i <= 0; i += 1) {
         months.push(shiftYearMonth(selectedMonth, i));
@@ -74,7 +101,6 @@ export function CashflowChart({
       }
       data = months.map((ym) => map.get(ym) as BarBucket);
     } else {
-      // Yearly: Jan-Dec of selected year
       const selectedYear = selectedMonth.slice(0, 4);
       data = SHORT_MONTHS.map((label) => ({ label, income: 0, expense: 0 }));
       for (const tx of transactions) {
@@ -90,11 +116,6 @@ export function CashflowChart({
     const exp = data.reduce((sum, b) => sum + b.expense, 0);
     return { buckets: data, totalIncome: inc, totalExpense: exp };
   }, [transactions, selectedMonth, period]);
-
-  const maxVal = Math.max(
-    1,
-    ...buckets.flatMap((b) => [b.income, b.expense]),
-  );
 
   return (
     <Card className="space-y-3 p-4">
@@ -123,7 +144,6 @@ export function CashflowChart({
         </div>
       </div>
 
-      {/* Period totals */}
       <div className="grid grid-cols-2 gap-2 rounded-xl bg-[var(--bg-surface-muted)] p-2.5 text-[11px]">
         <div className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[#10b981]" />
@@ -141,29 +161,54 @@ export function CashflowChart({
         </div>
       </div>
 
-      {/* 100% offline grouped bar chart */}
-      <div className="flex h-28 items-end justify-between gap-1 pt-1">
-        {buckets.map((bucket) => {
-          const inPct = Math.round((bucket.income / maxVal) * 100);
-          const outPct = Math.round((bucket.expense / maxVal) * 100);
-          return (
-            <div key={bucket.label} className="flex flex-1 flex-col items-center gap-1">
-              <div className="flex h-20 w-full items-end justify-center gap-0.5">
-                <div
-                  className="w-2/5 max-w-[10px] rounded-t-sm bg-[#10b981] transition-all"
-                  style={{ height: `${bucket.income > 0 ? Math.max(8, inPct) : 3}%`, opacity: bucket.income > 0 ? 1 : 0.25 }}
-                />
-                <div
-                  className="w-2/5 max-w-[10px] rounded-t-sm bg-[#e07a5f] transition-all"
-                  style={{ height: `${bucket.expense > 0 ? Math.max(8, outPct) : 3}%`, opacity: bucket.expense > 0 ? 1 : 0.25 }}
-                />
-              </div>
-              <span className="text-[9px] font-medium text-[var(--text-secondary)]">
-                {bucket.label}
-              </span>
-            </div>
-          );
-        })}
+      <div className="h-44 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={buckets} margin={{ top: 6, right: 4, left: -18, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-subtle)" />
+            <XAxis
+              dataKey="label"
+              tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              tick={{ fill: 'var(--text-secondary)', fontSize: 9 }}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(value: number) => (hideNumbers ? '•' : formatAxisIdr(value))}
+            />
+            <Tooltip
+              cursor={{ fill: 'var(--bg-surface-muted)', opacity: 0.45 }}
+              formatter={(value: unknown, name: unknown) => [
+                mask(typeof value === 'number' ? value : 0),
+                name === 'income' ? 'Income' : 'Expense',
+              ]}
+              contentStyle={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                borderRadius: '12px',
+                fontSize: '11px',
+                color: 'var(--text-primary)',
+              }}
+              itemStyle={{ color: 'var(--text-primary)' }}
+              labelStyle={{ color: 'var(--text-secondary)', fontWeight: 600 }}
+            />
+            <Bar
+              dataKey="income"
+              fill="#10b981"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={18}
+              animationDuration={600}
+            />
+            <Bar
+              dataKey="expense"
+              fill="#e07a5f"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={18}
+              animationDuration={600}
+            />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </Card>
   );

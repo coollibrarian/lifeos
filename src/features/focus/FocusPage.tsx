@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Bar,
+  BarChart,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   Play,
   Pause,
   RotateCcw,
@@ -15,6 +24,7 @@ import {
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import {
   deleteFocusTopic,
   getFocusStats,
@@ -352,7 +362,6 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
   const weekBars = EMPTY_7_DAY_BARS.map((bar, idx) =>
     idx === EMPTY_7_DAY_BARS.length - 1 ? { ...bar, minutes: stats.todayMinutes } : bar,
   );
-  const maxBar = Math.max(60, ...weekBars.map((d) => d.minutes));
 
   return (
     <section className="space-y-4 px-4 pt-5 pb-24">
@@ -623,34 +632,57 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
         )}
       </div>
 
-      {/* 7-Day Mini Bar Chart */}
-      <Card className="space-y-2.5 p-4">
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">Last 7 Days</h2>
-        <div className="flex h-20 items-end justify-between gap-2 pt-1">
-          {weekBars.map((bar, idx) => {
-            const hPct = Math.round((bar.minutes / maxBar) * 100);
-            const isToday = idx === weekBars.length - 1;
-            return (
-              <div key={bar.label} className="flex flex-1 flex-col items-center gap-1">
-                <div className="flex h-14 w-full items-end">
-                  <div
-                    className={cn(
-                      'w-full rounded-t-md transition-all',
-                      isToday && bar.minutes > 0
-                        ? 'bg-[var(--brand-primary)]'
-                        : 'bg-[var(--bg-surface-muted)]',
-                    )}
-                    style={{ height: `${Math.max(bar.minutes > 0 ? 12 : 6, hPct)}%` }}
-                  />
-                </div>
-                <span className="text-[10px] font-medium text-[var(--text-secondary)]">
-                  {bar.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
+      {/* 7-Day Mini Bar Chart (Recharts) */}
+      <ScrollReveal>
+        <Card className="space-y-2.5 p-4">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Last 7 Days</h2>
+          <div className="h-32 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weekBars} margin={{ top: 6, right: 4, left: -24, bottom: 0 }}>
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fill: 'var(--text-secondary)', fontSize: 9 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: 'var(--bg-surface-muted)', opacity: 0.45 }}
+                  formatter={(value: unknown) => [
+                    `${typeof value === 'number' ? value : 0} min`,
+                    'Focus',
+                  ]}
+                  contentStyle={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: '10px',
+                    fontSize: '11px',
+                    color: 'var(--text-primary)',
+                  }}
+                  itemStyle={{ color: 'var(--text-primary)' }}
+                />
+                <Bar dataKey="minutes" radius={[5, 5, 0, 0]} maxBarSize={26} animationDuration={600}>
+                  {weekBars.map((bar, idx) => (
+                    <Cell
+                      key={bar.label}
+                      fill={
+                        idx === weekBars.length - 1 && bar.minutes > 0
+                          ? '#2f5d50'
+                          : '#94a3b8'
+                      }
+                      fillOpacity={idx === weekBars.length - 1 ? 1 : 0.45}
+                    />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      </ScrollReveal>
 
       {/* Today's Sessions History */}
       <div className="space-y-2">

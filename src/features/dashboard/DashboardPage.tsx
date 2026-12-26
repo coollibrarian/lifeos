@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, ChevronRight, Clock, Eye, EyeOff } from 'lucide-react';
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import {
   DeclutterNavIcon,
   ExpenseActionIcon,
@@ -15,18 +17,24 @@ import {
   LogbookNavIcon,
   WishlistActionIcon,
 } from '@/components/ui/NavIcons';
+import { formatTimerClock, type ClockSettings, type ClockSnapshot } from '@/lib/clock';
 import { formatIdr, formatMinutesToHours } from '@/utils/format';
 import { HeroCanvas3D } from './HeroCanvas3D';
 import type { AppTab, DashboardHeroState, DioramaObjectId } from '@/types';
 
 interface DashboardPageProps {
   heroState: DashboardHeroState;
+  clockSettings: ClockSettings;
+  clockSnapshot: ClockSnapshot;
+  isTimerRunning: boolean;
+  activeTimerSeconds: number;
   theme: 'light' | 'dark';
   hideBalance: boolean;
   isLoading: boolean;
   onToggleTheme: () => void;
   onToggleHideBalance: () => void;
   onTriggerSync: () => void;
+  onOpenClock: () => void;
   onNavigateTab: (tab: AppTab) => void;
 }
 
@@ -36,14 +44,6 @@ interface QuickActionMeta {
   description: string;
   targetTab: AppTab;
   actionLabel: string;
-}
-
-function getTodayShortLabel(): string {
-  return new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date());
 }
 
 function getQuickActionMeta(
@@ -98,12 +98,17 @@ function getQuickActionMeta(
 
 export function DashboardPage({
   heroState,
+  clockSettings,
+  clockSnapshot,
+  isTimerRunning,
+  activeTimerSeconds,
   theme,
   hideBalance,
   isLoading,
   onToggleTheme,
   onToggleHideBalance,
   onTriggerSync,
+  onOpenClock,
   onNavigateTab,
 }: DashboardPageProps) {
   const [selectedObject, setSelectedObject] = useState<DioramaObjectId | null>(null);
@@ -115,6 +120,11 @@ export function DashboardPage({
   const focusPercent = Math.round(heroState.focusProgressRatio * 100);
   const safeToSpend = Math.max(0, heroState.totalBalanceIdr - 4_500_000);
   const money = (val: number) => (hideBalance ? 'Rp ••••••' : formatIdr(val));
+  const dashboardCashflowData = [
+    { name: 'Income', value: heroState.monthlyIncomeIdr, fill: '#10b981' },
+    { name: 'Expense', value: heroState.monthlyExpenseIdr, fill: '#e07a5f' },
+    { name: 'Balance', value: Math.max(0, heroState.totalBalanceIdr), fill: '#2f5d50' },
+  ];
 
   return (
     <div className="flex min-h-[100dvh] w-full flex-col pb-[calc(68px+env(safe-area-inset-bottom))]">
@@ -148,7 +158,7 @@ export function DashboardPage({
                 LIFEOS
               </span>
               <span className="mt-0.5 block text-[9px] font-medium text-[var(--text-secondary)]">
-                {getTodayShortLabel()}
+                {clockSnapshot.dateText}
               </span>
             </div>
           </button>
@@ -157,7 +167,41 @@ export function DashboardPage({
 
       {/* 2D Floating Summary Bar — anchored cleanly above Bottom Nav with zero dead gap */}
       <div className="relative z-10 -mt-5 shrink-0 px-4 pt-0 pb-3">
-        <div className="grid grid-cols-2 gap-2.5">
+        {/* Clean Location Clock & Timer Strip */}
+        <button
+          type="button"
+          onClick={onOpenClock}
+          aria-label="Open clock and custom timer"
+          className="mb-2.5 flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left shadow-xs transition active:scale-[0.99]"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-primary)]/12 text-[var(--brand-text)]">
+              <Clock className="h-3.5 w-3.5" />
+            </span>
+            <div className="min-w-0 leading-tight">
+              <span className="block text-sm font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+                {clockSnapshot.timeText}
+              </span>
+              <span className="block truncate text-[10px] font-medium text-[var(--text-secondary)]">
+                {clockSettings.locationLabel}
+              </span>
+            </div>
+          </div>
+
+          {isTimerRunning ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--brand-primary)] px-2.5 py-1 text-[10px] font-semibold text-white tabular-nums">
+              {formatTimerClock(activeTimerSeconds)}
+            </span>
+          ) : (
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              <span>Clock & Timer</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </span>
+          )}
+        </button>
+
+        <ScrollReveal>
+          <div className="grid grid-cols-2 gap-2.5">
           {/* Balance (Forest Green visual anchor with tucked Eye toggle) */}
           <div
             role="button"
@@ -276,8 +320,62 @@ export function DashboardPage({
             </Card>
           </button>
         </div>
+        </ScrollReveal>
+
+        {/* Compact Recharts Dashboard Overview */}
+        <ScrollReveal delayMs={40}>
+          <Card className="mt-2.5 p-3.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <p className="text-xs font-semibold text-[var(--text-primary)]">
+                Monthly Overview
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('finance')}
+                className="text-[10px] font-medium text-[var(--brand-text)]"
+              >
+                Details
+              </button>
+            </div>
+            <div className="h-24 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={dashboardCashflowData}
+                  margin={{ top: 4, right: 6, left: 6, bottom: 0 }}
+                >
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fill: 'var(--text-secondary)', fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: 'var(--bg-surface-muted)', opacity: 0.45 }}
+                    formatter={(value: unknown) =>
+                      money(typeof value === 'number' ? value : 0)
+                    }
+                    contentStyle={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      borderRadius: '10px',
+                      fontSize: '11px',
+                      color: 'var(--text-primary)',
+                    }}
+                    itemStyle={{ color: 'var(--text-primary)' }}
+                  />
+                  <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={38} animationDuration={600}>
+                    {dashboardCashflowData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+        </ScrollReveal>
 
         {/* Declutter quick strip */}
+        <ScrollReveal delayMs={70}>
         <button
           type="button"
           onClick={() => setSelectedObject('declutter')}
@@ -304,6 +402,8 @@ export function DashboardPage({
         </button>
 
         {/* Compact 4-button Quick Action bar with custom 2D duotone icons */}
+        </ScrollReveal>
+        <ScrollReveal delayMs={100}>
         <div className="mt-3 grid grid-cols-4 gap-2">
           <button
             type="button"
@@ -338,6 +438,7 @@ export function DashboardPage({
             <span>Logbook</span>
           </button>
         </div>
+        </ScrollReveal>
       </div>
 
       {/* Quick Action Bottom Sheet */}

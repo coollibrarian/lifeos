@@ -11,6 +11,16 @@ import { ItemsPage } from '@/features/items/ItemsPage';
 import { FocusPage } from '@/features/focus/FocusPage';
 import { LogbookPage } from '@/features/logbook/LogbookPage';
 import { SettingsSheet } from '@/features/settings/SettingsSheet';
+import { ClockSheet } from '@/features/clock/ClockSheet';
+import {
+  getLocalClockSnapshot,
+  loadClockSettings,
+  loadCustomTimers,
+  saveClockSettings,
+  saveCustomTimers,
+  type ClockSettings,
+  type CustomTimerPreset,
+} from '@/lib/clock';
 import { getDashboardHeroState, isTauriRuntime } from '@/lib/tauri';
 import { cn } from '@/lib/cn';
 import type { AppTab, DashboardHeroState } from '@/types';
@@ -44,6 +54,21 @@ export function App() {
   const [isLoading, setIsLoading] = useState<boolean>(isTauriRuntime());
   const [isUsingMockData, setIsUsingMockData] = useState<boolean>(!isTauriRuntime());
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isClockOpen, setIsClockOpen] = useState<boolean>(false);
+  const [clockSettings, setClockSettings] = useState<ClockSettings>(loadClockSettings);
+  const [customTimers, setCustomTimers] = useState<CustomTimerPreset[]>(loadCustomTimers);
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [activeTimerId, setActiveTimerId] = useState<string | null>(
+    () => loadCustomTimers()[0]?.id ?? null,
+  );
+  const [activeTimerLabel, setActiveTimerLabel] = useState<string>(
+    () => loadCustomTimers()[0]?.label ?? 'Custom Timer',
+  );
+  const [activeTimerSeconds, setActiveTimerSeconds] = useState<number>(() => {
+    const first = loadCustomTimers()[0];
+    return first ? first.minutes * 60 + first.seconds : 300;
+  });
+  const [isTimerRunning, setIsTimerRunning] = useState<boolean>(false);
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [splashKey, setSplashKey] = useState<number>(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -72,6 +97,52 @@ export function App() {
       setToast((current) => (current?.id === id ? null : current));
     }, 2800);
   }, []);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (!isTimerRunning) return;
+    const id = window.setInterval(() => {
+      setActiveTimerSeconds((prev) => {
+        if (prev <= 1) {
+          setIsTimerRunning(false);
+          showToast('Custom timer finished!', 'success');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isTimerRunning, showToast]);
+
+  const clockSnapshot = getLocalClockSnapshot(now);
+
+  const handleSaveClockSettings = useCallback((next: ClockSettings) => {
+    setClockSettings(next);
+    saveClockSettings(next);
+  }, []);
+
+  const handleSaveTimers = useCallback((next: CustomTimerPreset[]) => {
+    setCustomTimers(next);
+    saveCustomTimers(next);
+  }, []);
+
+  const handleSelectTimerPreset = useCallback((preset: CustomTimerPreset) => {
+    setIsTimerRunning(false);
+    setActiveTimerId(preset.id);
+    setActiveTimerLabel(preset.label);
+    setActiveTimerSeconds(preset.minutes * 60 + preset.seconds);
+  }, []);
+
+  const handleResetTimer = useCallback(() => {
+    setIsTimerRunning(false);
+    const matched = customTimers.find((t) => t.id === activeTimerId) ?? customTimers[0];
+    setActiveTimerSeconds(matched ? matched.minutes * 60 + matched.seconds : 300);
+    if (matched) setActiveTimerLabel(matched.label);
+  }, [activeTimerId, customTimers]);
 
   const refreshHeroState = useCallback(async () => {
     if (!isTauriRuntime()) {
@@ -130,12 +201,17 @@ export function App() {
         {activeTab === 'dashboard' ? (
           <DashboardPage
             heroState={heroState}
+            clockSettings={clockSettings}
+            clockSnapshot={clockSnapshot}
+            isTimerRunning={isTimerRunning}
+            activeTimerSeconds={activeTimerSeconds}
             theme={theme}
             hideBalance={hideBalance}
             isLoading={isLoading}
             onToggleTheme={toggleTheme}
             onToggleHideBalance={() => setHideBalance((prev) => !prev)}
             onTriggerSync={handleTriggerSync}
+            onOpenClock={() => setIsClockOpen(true)}
             onNavigateTab={setActiveTab}
           />
         ) : activeTab === 'finance' ? (
@@ -148,6 +224,28 @@ export function App() {
           <LogbookPage onDataChanged={() => void refreshHeroState()} onToast={showToast} />
         )}
       </main>
+
+      <ClockSheet
+        open={isClockOpen}
+        clockSettings={clockSettings}
+        clockSnapshot={clockSnapshot}
+        customTimers={customTimers}
+        activeTimerLabel={activeTimerLabel}
+        activeTimerSeconds={activeTimerSeconds}
+        isTimerRunning={isTimerRunning}
+        onSaveClockSettings={handleSaveClockSettings}
+        onSaveTimers={handleSaveTimers}
+        onSelectTimerPreset={handleSelectTimerPreset}
+        onToggleTimer={() => {
+          if (activeTimerSeconds <= 0) {
+            handleResetTimer();
+          }
+          setIsTimerRunning((prev) => !prev);
+        }}
+        onResetTimer={handleResetTimer}
+        onClose={() => setIsClockOpen(false)}
+        onToast={showToast}
+      />
 
       <SettingsSheet
         open={isSettingsOpen}
