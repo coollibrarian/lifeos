@@ -2,7 +2,7 @@
 
 > An **offline-first, online-ready** personal life management app built with **Tauri v2**, **Rust**, **React 19**, **Three.js**, and **Recharts** — featuring an interactive 3D claymation desk diorama dashboard.
 
-[![Release](https://img.shields.io/badge/release-v1.0.4-2f5d50?style=flat-square)](https://github.com/coollibrarian/lifeos/releases/tag/v1.0.4)
+[![Release](https://img.shields.io/badge/release-v1.0.5-2f5d50?style=flat-square)](https://github.com/coollibrarian/lifeos/releases/tag/v1.0.5)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Desktop-334155?style=flat-square)](https://github.com/coollibrarian/lifeos/releases)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://tauri.app)
 [![Offline First](https://img.shields.io/badge/data-100%25%20local%20SQLite-10b981?style=flat-square)](#privacy--offline-first-architecture)
@@ -130,7 +130,7 @@ npm run tauri dev
 Prebuilt `aarch64` debug-signed Android APKs are generated automatically via GitHub Actions on every version tag (`v*`):
 
 1. Visit the [**Releases**](https://github.com/coollibrarian/lifeos/releases) page.
-2. Download `lifeos-v1.0.4-aarch64.apk`.
+2. Download `lifeos-v1.0.5-aarch64.apk`.
 3. Install on your Android device (allow installing from your browser/file manager if prompted).
 
 ---

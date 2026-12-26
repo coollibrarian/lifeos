@@ -2,6 +2,7 @@ export * from './finance';
 export * from './items';
 export * from './focus';
 export * from './logbook';
+export * from './habits';
 
 export type AppTab = 'dashboard' | 'finance' | 'items' | 'focus' | 'logbook';
 

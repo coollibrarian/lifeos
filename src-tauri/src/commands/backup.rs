@@ -77,12 +77,23 @@ pub fn export_backup_zip(
     state: State<'_, DbState>,
     destination_path: String,
 ) -> AppResult<BackupInfo> {
-    let dest = PathBuf::from(destination_path.trim());
-    if destination_path.trim().is_empty() {
+    let trimmed = destination_path.trim();
+    if trimmed.is_empty() {
         return Err(AppError::Validation(
-            "Lokasi ekspor backup wajib ditentukan.".to_string(),
+            "Backup export path is required.".to_string(),
         ));
     }
+    let raw_dest = PathBuf::from(trimmed);
+    let dest = if raw_dest.is_absolute() {
+        raw_dest
+    } else {
+        let safe_name = raw_dest
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .ok_or_else(|| AppError::Validation("Invalid backup file name.".to_string()))?;
+        state.backups_dir.join(safe_name)
+    };
 
     let snapshot_path = state.backups_dir.join("export_snapshot.db");
     if snapshot_path.exists() {
@@ -134,16 +145,30 @@ pub fn export_backup_zip(
         .unwrap_or("life_os_backup.zip")
         .to_string();
 
+    let resolved_path = dest.to_str().unwrap_or(trimmed).to_string();
+
     Ok(BackupInfo {
         file_name,
-        path: destination_path,
+        path: resolved_path,
         size_bytes: metadata.len(),
     })
 }
 
 #[tauri::command]
 pub fn import_backup_zip(state: State<'_, DbState>, zip_path: String) -> AppResult<()> {
-    let source = File::open(zip_path.trim())?;
+    let trimmed = zip_path.trim();
+    let raw_src = PathBuf::from(trimmed);
+    let resolved_src = if raw_src.is_absolute() {
+        raw_src
+    } else {
+        let safe_name = raw_src
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .ok_or_else(|| AppError::Validation("Invalid backup file name.".to_string()))?;
+        state.backups_dir.join(safe_name)
+    };
+    let source = File::open(&resolved_src)?;
     let mut archive = ZipArchive::new(source)
         .map_err(|_| AppError::Validation("File arsip .zip tidak valid.".to_string()))?;
 
@@ -177,6 +202,34 @@ pub fn import_backup_zip(state: State<'_, DbState>, zip_path: String) -> AppResu
     }
 
     Ok(())
+}
+
+#[tauri::command]
+pub fn export_text_file(
+    state: State<'_, DbState>,
+    file_name: String,
+    content: String,
+) -> AppResult<BackupInfo> {
+    let safe_name = Path::new(file_name.trim())
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| AppError::Validation("Invalid export file name.".to_string()))?
+        .to_string();
+
+    let dest = state.backups_dir.join(&safe_name);
+    fs::write(&dest, content.as_bytes())?;
+    let metadata = fs::metadata(&dest)?;
+    let path_str = dest
+        .to_str()
+        .unwrap_or(&safe_name)
+        .to_string();
+
+    Ok(BackupInfo {
+        file_name: safe_name,
+        path: path_str,
+        size_bytes: metadata.len(),
+    })
 }
 
 #[cfg(test)]

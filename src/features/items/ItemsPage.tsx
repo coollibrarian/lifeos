@@ -82,131 +82,9 @@ const ACTION_LABELS: Record<ItemActionType, string> = {
   discard: 'Discard',
 };
 
-const MOCK_GOALS: SavingGoal[] = [
-  {
-    id: 'g-1',
-    name: 'Upgrade Laptop Kerja',
-    targetAmount: 12_000_000,
-    currentAmount: 4_500_000,
-    walletId: 'w-bank',
-    deadlineDate: '2027-06-01',
-    status: 'active',
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-  },
-];
+const MOCK_GOALS: SavingGoal[] = [];
 
-const MOCK_ITEMS: PersonalItem[] = [
-  {
-    id: 'item-1',
-    name: 'Monitor 27" IPS',
-    category: 'electronics',
-    flowType: 'wishlist',
-    actionType: 'buy',
-    status: 'pending',
-    priority: 'high',
-    estimatedPrice: 2_450_000,
-    finalPrice: null,
-    targetNote: 'For remote work productivity',
-    photoPath: null,
-    savingGoalId: 'g-1',
-    transactionId: null,
-    coolingOffUntil: '2026-12-30',
-    links: [
-      {
-        id: 'lnk-1',
-        itemId: 'item-1',
-        storeName: 'Tokopedia',
-        url: 'https://www.tokopedia.com/',
-        priceIdr: 2_399_000,
-        isPrimary: true,
-      },
-    ],
-    createdAt: '2026-12-20T00:00:00Z',
-    updatedAt: '2026-12-20T00:00:00Z',
-    completedAt: null,
-  },
-  {
-    id: 'item-3',
-    name: 'Mouse Ergonomis',
-    category: 'desk',
-    flowType: 'wishlist',
-    actionType: 'buy',
-    status: 'pending',
-    priority: 'medium',
-    estimatedPrice: 320_000,
-    finalPrice: null,
-    targetNote: 'Masa tunggu selesai, siap dievaluasi',
-    photoPath: null,
-    savingGoalId: null,
-    transactionId: null,
-    coolingOffUntil: '2026-12-22',
-    links: [],
-    createdAt: '2026-12-15T00:00:00Z',
-    updatedAt: '2026-12-15T00:00:00Z',
-    completedAt: null,
-  },
-  {
-    id: 'item-4',
-    name: 'Headset Gaming Impulsif',
-    category: 'electronics',
-    flowType: 'wishlist',
-    actionType: 'buy',
-    status: 'cancelled',
-    priority: 'low',
-    estimatedPrice: 450_000,
-    finalPrice: null,
-    targetNote: 'Headset lama masih layak pakai',
-    photoPath: null,
-    savingGoalId: null,
-    transactionId: null,
-    coolingOffUntil: null,
-    links: [],
-    createdAt: '2026-12-05T00:00:00Z',
-    updatedAt: '2026-12-10T00:00:00Z',
-    completedAt: null,
-  },
-  {
-    id: 'item-2',
-    name: 'Keyboard Lama',
-    category: 'desk',
-    flowType: 'declutter',
-    actionType: 'sell',
-    status: 'pending',
-    priority: 'low',
-    estimatedPrice: 150_000,
-    finalPrice: null,
-    targetNote: 'Jual di komunitas lokal',
-    photoPath: null,
-    savingGoalId: null,
-    transactionId: null,
-    coolingOffUntil: null,
-    links: [],
-    createdAt: '2026-12-21T00:00:00Z',
-    updatedAt: '2026-12-21T00:00:00Z',
-    completedAt: null,
-  },
-  {
-    id: 'item-5',
-    name: 'Jaket Kuliah',
-    category: 'fashion',
-    flowType: 'declutter',
-    actionType: 'donate',
-    status: 'pending',
-    priority: 'low',
-    estimatedPrice: null,
-    finalPrice: null,
-    targetNote: 'Hibahkan ke sepupu',
-    photoPath: null,
-    savingGoalId: null,
-    transactionId: null,
-    coolingOffUntil: null,
-    links: [],
-    createdAt: '2026-12-22T00:00:00Z',
-    updatedAt: '2026-12-22T00:00:00Z',
-    completedAt: null,
-  },
-];
+const MOCK_ITEMS: PersonalItem[] = [];
 
 function getBestPrice(item: PersonalItem): number | null {
   const linkPrices = item.links
@@ -267,7 +145,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
       setWallets(loadedWallets);
       setGoals(loadedGoals);
     } catch {
-      onToast('Gagal memuat daftar barang lokal.', 'error');
+      onToast('Failed to load local items list.', 'error');
     }
   };
 
@@ -280,7 +158,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
 
   const totalBalanceIdr = useMemo(() => {
     if (!isTauriRuntime()) {
-      return 4_850_000;
+      return 0;
     }
     return wallets
       .filter((w) => !w.isArchived)
@@ -289,8 +167,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
 
   const freeToSpendIdr = useMemo(() => {
     if (!isTauriRuntime()) {
-      // Mirrors the mock Finance hero state: 4,850,000 - 4,500,000 = 350,000
-      return 350_000;
+      return 0;
     }
     const totalGoals = goals
       .filter((g) => g.status !== 'cancelled')
@@ -412,7 +289,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
   const handlePhotoSelected = async (file: File | null) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      onToast('Pilih file gambar yang valid (JPG, PNG, atau WebP).', 'error');
+      onToast('Please choose a valid image file (JPG, PNG, or WebP).', 'error');
       return;
     }
     setIsCompressingPhoto(true);
@@ -426,9 +303,9 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         setFormPhotoPath(previewDataUrl);
         setFormPhotoPreview(previewDataUrl);
       }
-      onToast('Foto dikompresi ke WebP lokal.', 'success');
+      onToast('Photo compressed to local WebP.', 'success');
     } catch {
-      onToast('Gagal memproses foto barang.', 'error');
+      onToast('Failed to process item photo.', 'error');
     } finally {
       setIsCompressingPhoto(false);
     }
@@ -438,17 +315,17 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
     try {
       await openStoreUrl(url);
     } catch {
-      onToast('URL toko harus diawali http:// atau https://', 'error');
+      onToast('Store URL must start with http:// or https://', 'error');
     }
   };
 
   const handleSaveItem = async () => {
     if (!formName.trim()) {
-      onToast('Nama barang wajib diisi.', 'error');
+      onToast('Item name is required.', 'error');
       return;
     }
     if (formStoreUrl.trim() && !isValidStoreUrl(formStoreUrl)) {
-      onToast('URL toko harus diawali http:// atau https://', 'error');
+      onToast('Store URL must start with http:// or https://', 'error');
       return;
     }
 
@@ -464,7 +341,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
       ...(formStoreUrl.trim()
         ? [
             {
-              storeName: formStoreName.trim() || 'Toko Online',
+              storeName: formStoreName.trim() || 'Online Store',
               url: formStoreUrl.trim(),
               priceIdr: price,
               isPrimary: existingLinks.length === 0,
@@ -493,7 +370,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal menyimpan barang.', 'error');
+        onToast('Failed to save item.', 'error');
         return;
       }
     } else {
@@ -533,13 +410,13 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
 
     setIsFormOpen(false);
     setEditingItem(null);
-    onToast(editingItem ? 'Barang diperbarui.' : 'Barang ditambahkan.', 'success');
+    onToast(editingItem ? 'Item updated.' : 'Item added.', 'success');
   };
 
   const handleAddLinkToItem = async () => {
     if (!linkTargetItem) return;
     if (!isValidStoreUrl(addLinkUrl)) {
-      onToast('URL toko harus diawali http:// atau https://', 'error');
+      onToast('Store URL must start with http:// or https://', 'error');
       return;
     }
     const price = Number.parseInt(addLinkPrice.replace(/\D/g, ''), 10) || null;
@@ -551,7 +428,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         isPrimary: l.isPrimary,
       })),
       {
-        storeName: addLinkStore.trim() || 'Toko Lain',
+        storeName: addLinkStore.trim() || 'Other Store',
         url: addLinkUrl.trim(),
         priceIdr: price,
         isPrimary: linkTargetItem.links.length === 0,
@@ -577,7 +454,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         });
         await loadData();
       } catch {
-        onToast('Gagal menambahkan link toko.', 'error');
+        onToast('Failed to add store link.', 'error');
         return;
       }
     } else {
@@ -604,7 +481,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
     setAddLinkUrl('');
     setAddLinkPrice('');
     setLinkTargetItem(null);
-    onToast('Link toko pembanding ditambahkan.', 'success');
+    onToast('Comparison store link added.', 'success');
   };
 
   const handleCancelWishlist = async (item: PersonalItem) => {
@@ -633,7 +510,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal membatalkan wishlist.', 'error');
+        onToast('Failed to cancel wishlist item.', 'error');
         return;
       }
     } else {
@@ -644,8 +521,8 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
     }
     onToast(
       item.estimatedPrice
-        ? `Batal beli — hemat ${formatIdr(item.estimatedPrice)}!`
-        : 'Barang dipindahkan ke arsip dibatalkan.',
+        ? `Skipped purchase — saved ${formatIdr(item.estimatedPrice)}!`
+        : 'Item moved to cancelled archive.',
       'success',
     );
   };
@@ -658,14 +535,14 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal menghapus barang.', 'error');
+        onToast('Failed to delete item.', 'error');
         return;
       }
     } else {
       setItems((prev) => prev.filter((row) => row.id !== item.id));
       onDataChanged();
     }
-    onToast('Barang dihapus.', 'info');
+    onToast('Item deleted.', 'info');
   };
 
   const handleComplete = async (item: PersonalItem) => {
@@ -681,7 +558,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal memperbarui status barang.', 'error');
+        onToast('Failed to update item status.', 'error');
         return;
       }
     } else {
@@ -696,10 +573,10 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
     }
     onToast(
       item.flowType === 'wishlist'
-        ? 'Wishlist ditandai dibeli & dicatat ke Keuangan.'
+        ? 'Wishlist marked purchased & logged to Finance.'
         : item.actionType === 'sell'
-          ? 'Barang terjual & pemasukan siap tercatat.'
-          : 'Barang declutter selesai diproses.',
+          ? 'Item sold & ready to log income.'
+          : 'Declutter item marked completed.',
       'success',
     );
   };
@@ -776,7 +653,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                           : 'bg-sky-50 text-sky-700',
                       )}
                     >
-                      {item.status === 'cancelled' ? 'Batal Beli' : 'Selesai'}
+                      {item.status === 'cancelled' ? 'Skipped' : 'Done'}
                     </span>
                   ) : null}
                 </div>
@@ -786,7 +663,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
               <div className="relative">
                 <button
                   type="button"
-                  aria-label="Menu barang"
+                  aria-label="Item menu"
                   onClick={() => setOpenMenuId((cur) => (cur === item.id ? null : item.id))}
                   className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-stone-100"
                 >
@@ -808,7 +685,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--color-danger)] hover:bg-red-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Hapus
+                      Delete
                     </button>
                   </div>
                 ) : null}
@@ -1067,7 +944,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-                Potensi Uang Masuk (Jual)
+                Estimated Sale Value
               </p>
               <p className="mt-0.5 text-xl font-bold text-[var(--brand-primary)] tabular-nums">
                 {formatIdr(declutterSummary.potentialIncome)}
@@ -1076,9 +953,9 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             <PackageOpen className="h-6 w-6 text-[var(--brand-primary)]" />
           </div>
           <div className="mt-3 flex gap-3 text-xs font-medium text-[var(--text-secondary)]">
-            <span>Hibah: {declutterSummary.donateCount}</span>
-            <span>Jual: {declutterSummary.sellCount}</span>
-            <span>Buang: {declutterSummary.discardCount}</span>
+            <span>Donate: {declutterSummary.donateCount}</span>
+            <span>Sell: {declutterSummary.sellCount}</span>
+            <span>Discard: {declutterSummary.discardCount}</span>
           </div>
         </div>
       )}
@@ -1153,8 +1030,18 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
       {/* 5. Active List */}
       <div className="space-y-3">
         {activeList.length === 0 ? (
-          <Card className="p-5 text-center text-xs text-[var(--text-secondary)]">
-            Tidak ada barang pada filter ini.
+          <Card className="flex flex-col items-center gap-2.5 p-5 text-center">
+            <p className="text-xs text-[var(--text-secondary)]">
+              {items.filter((i) => i.flowType === activeFlow).length === 0
+                ? activeFlow === 'wishlist'
+                  ? 'No wishlist items yet. Add one to track prices and cooling-off time.'
+                  : 'No declutter items yet. List items to donate, sell, or discard.'
+                : 'No items match this filter.'}
+            </p>
+            <Button variant="secondary" onClick={openAddSheet} className="min-h-[34px] text-xs">
+              <Plus className="h-3.5 w-3.5" />
+              {activeFlow === 'wishlist' ? 'Add Wishlist Item' : 'Add Declutter Item'}
+            </Button>
           </Card>
         ) : (
           activeList.map(renderItemCard)
@@ -1189,10 +1076,10 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
         open={isFormOpen}
         title={
           editingItem
-            ? 'Edit Barang'
+            ? 'Edit Item'
             : activeFlow === 'wishlist'
-              ? 'Tambah Wishlist'
-              : 'Tambah Declutter'
+              ? 'Add Wishlist'
+              : 'Add Declutter'
         }
         onClose={() => {
           setIsFormOpen(false);
@@ -1206,7 +1093,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
               {formPhotoPreview ? (
                 <img
                   src={formPhotoPreview}
-                  alt="Pratinjau foto"
+                  alt="Photo preview"
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -1215,14 +1102,14 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-[var(--text-primary)]">
-                Foto Barang (Lokal WebP)
+                Item Photo (Local WebP)
               </p>
               <p className="text-[10px] text-[var(--text-secondary)]">
-                Disimpan sebagai file lokal di perangkat, bukan BLOB SQLite.
+                Stored as a local file on your device, not as a SQLite BLOB.
               </p>
               <div className="mt-1.5 flex items-center gap-2">
                 <label className="inline-flex cursor-pointer items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--brand-primary)]">
-                  <span>{isCompressingPhoto ? 'Memproses...' : 'Pilih Foto'}</span>
+                  <span>{isCompressingPhoto ? 'Processing...' : 'Choose Photo'}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -1254,7 +1141,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             type="text"
             value={formName}
             onChange={(e) => setFormName(e.target.value)}
-            placeholder="Nama barang"
+            placeholder="Item name"
             className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
           />
 
@@ -1277,9 +1164,9 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                 onChange={(e) => setFormPriority(e.target.value as ItemPriority)}
                 className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm outline-none"
               >
-                <option value="high">Prioritas Tinggi</option>
-                <option value="medium">Prioritas Sedang</option>
-                <option value="low">Prioritas Rendah</option>
+                <option value="high">High Priority</option>
+                <option value="medium">Medium Priority</option>
+                <option value="low">Low Priority</option>
               </select>
             ) : (
               <select
@@ -1287,9 +1174,9 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                 onChange={(e) => setFormAction(e.target.value as ItemActionType)}
                 className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm outline-none"
               >
-                <option value="donate">Hibah</option>
-                <option value="sell">Jual</option>
-                <option value="discard">Buang</option>
+                <option value="donate">Donate</option>
+                <option value="sell">Sell</option>
+                <option value="discard">Discard</option>
               </select>
             )}
           </div>
@@ -1299,7 +1186,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             inputMode="numeric"
             value={formPrice}
             onChange={(e) => setFormPrice(e.target.value)}
-            placeholder="Estimasi harga (Rp)"
+            placeholder="Estimated price (Rp)"
             className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm tabular-nums outline-none"
           />
 
@@ -1311,7 +1198,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                   onChange={(e) => setFormGoalId(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs outline-none"
                 >
-                  <option value="">Tanpa Pos Tabungan</option>
+                  <option value="">No Saving Goal</option>
                   {goals.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
@@ -1322,7 +1209,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                   type="date"
                   value={formCoolingOff}
                   onChange={(e) => setFormCoolingOff(e.target.value)}
-                  aria-label="Masa tunggu sampai"
+                  aria-label="Cooling-off until"
                   className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-3 text-xs outline-none"
                 />
               </div>
@@ -1333,7 +1220,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
                     type="text"
                     value={formStoreName}
                     onChange={(e) => setFormStoreName(e.target.value)}
-                    placeholder="Nama Toko"
+                    placeholder="Store name"
                     className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
                   />
                   <input
@@ -1352,12 +1239,12 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             type="text"
             value={formNote}
             onChange={(e) => setFormNote(e.target.value)}
-            placeholder="Catatan alasan beli / penerima hibah / lokasi buang"
+            placeholder="Reason to buy / donate recipient / discard location"
             className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
           />
 
           <Button fullWidth onClick={() => void handleSaveItem()}>
-            Simpan
+            Save
           </Button>
         </div>
       </BottomSheet>
@@ -1365,7 +1252,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
       {/* Add Comparison Store Link Sheet */}
       <BottomSheet
         open={linkTargetItem !== null}
-        title="Tambah Link Toko"
+        title="Add Store Link"
         subtitle={linkTargetItem?.name}
         onClose={() => setLinkTargetItem(null)}
       >
@@ -1374,7 +1261,7 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             type="text"
             value={addLinkStore}
             onChange={(e) => setAddLinkStore(e.target.value)}
-            placeholder="Nama Toko (misal: Shopee)"
+            placeholder="Store name (e.g. Shopee)"
             className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm outline-none"
           />
           <input
@@ -1389,11 +1276,11 @@ export function ItemsPage({ onDataChanged, onToast }: ItemsPageProps) {
             inputMode="numeric"
             value={addLinkPrice}
             onChange={(e) => setAddLinkPrice(e.target.value)}
-            placeholder="Harga di toko ini (Rp)"
+            placeholder="Price at this store (Rp)"
             className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] px-3 text-sm tabular-nums outline-none"
           />
           <Button fullWidth onClick={() => void handleAddLinkToItem()}>
-            Simpan Link Pembanding
+            Save Comparison Link
           </Button>
         </div>
       </BottomSheet>

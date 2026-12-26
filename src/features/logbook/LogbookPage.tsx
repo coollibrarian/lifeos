@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Calendar,
+  Download,
   ListPlus,
   Trash2,
 } from 'lucide-react';
@@ -22,6 +23,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
+import { HabitTrackerCard } from './HabitTrackerCard';
+import { buildCsv, exportCsvFile } from '@/utils/csv';
 import {
   isTauriRuntime,
   listLogbooksByMonth,
@@ -99,30 +102,7 @@ function shiftDate(isoDate: string, deltaDays: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-const MOCK_ARCHIVE: DailyLogbook[] = [
-  {
-    id: 'l-1',
-    logDate: '2026-12-23',
-    activities: 'Riset desain UI LifeOS dan merapikan catatan.',
-    lessonsLearned: 'Fokus pada fitur yang dipakai setiap hari.',
-    obstacles: 'Sedikit terpecah di sore hari.',
-    moodScore: 3,
-    energyScore: 3,
-    createdAt: '2026-12-23T20:00:00Z',
-    updatedAt: '2026-12-23T20:00:00Z',
-  },
-  {
-    id: 'l-2',
-    logDate: '2026-12-24',
-    activities: 'Menyusun fondasi Tauri v2 dan skema SQLite.',
-    lessonsLearned: 'Memakai integer untuk Rupiah menghilangkan bug pembulatan.',
-    obstacles: 'Koneksi sempat melambat saat instalasi.',
-    moodScore: 4,
-    energyScore: 4,
-    createdAt: '2026-12-24T21:00:00Z',
-    updatedAt: '2026-12-24T21:00:00Z',
-  },
-];
+const MOCK_ARCHIVE: DailyLogbook[] = [];
 
 export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
   const todayDate = new Date().toISOString().slice(0, 10);
@@ -151,7 +131,7 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
       const entries = await listLogbooksByMonth(month);
       setArchive(entries);
     } catch {
-      onToast('Gagal memuat arsip logbook bulan ini.', 'error');
+      onToast('Failed to load logbook archive for this month.', 'error');
     }
   };
 
@@ -233,10 +213,10 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
     }
     const snippet =
       lines.length > 0
-        ? `Ringkasan fokus hari ini:\n${lines.join('\n')}`
-        : 'Ringkasan fokus hari ini: 3 sesi fokus selesai (1j 45m).';
+        ? `Today's focus summary:\n${lines.join('\n')}`
+        : 'No focus sessions logged today yet.';
     setActivities((prev) => (prev.trim() ? `${prev.trim()}\n\n${snippet}` : snippet));
-    onToast('Ringkasan sesi fokus disisipkan.', 'info');
+    onToast('Focus summary inserted.', 'info');
   };
 
   const handleConfirmClearAll = () => {
@@ -252,24 +232,24 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
 
   const handleCopyFormatted = async () => {
     const formatted = [
-      `Logbook Harian — ${formatReadableDate(selectedDate)}`,
-      `Mood: ${moodScore}/5 (${MOOD_MICRO_LABELS[moodScore]}) | Energi: ${energyScore}/5 (${MOOD_MICRO_LABELS[energyScore]})`,
+      `Daily Logbook — ${formatReadableDate(selectedDate)}`,
+      `Mood: ${moodScore}/5 (${MOOD_MICRO_LABELS[moodScore]}) | Energy: ${energyScore}/5 (${MOOD_MICRO_LABELS[energyScore]})`,
       '',
-      'Aktivitas Hari Ini:',
+      "Today's Activities:",
       activities.trim() || '-',
       '',
-      'Pelajaran yang Didapat:',
+      'Key Takeaways:',
       lessonsLearned.trim() || '-',
       '',
-      'Kendala:',
+      'Blockers:',
       obstacles.trim() || '-',
     ].join('\n');
 
     try {
       await navigator.clipboard.writeText(formatted);
-      onToast('Format logbook disalin ke clipboard.', 'success');
+      onToast('Logbook copied to clipboard.', 'success');
     } catch {
-      onToast('Gagal menyalin ke clipboard.', 'error');
+      onToast('Failed to copy to clipboard.', 'error');
     }
   };
 
@@ -287,7 +267,7 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
         await loadMonth(yearMonth);
         onDataChanged();
       } catch {
-        onToast('Gagal menyimpan logbook hari ini.', 'error');
+        onToast('Failed to save today’s logbook.', 'error');
         return;
       }
     } else {
@@ -313,16 +293,37 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem(draftKey);
     }
-    onToast('Logbook tersimpan & cahaya diorama diperbarui.', 'success');
+    onToast('Logbook saved & diorama updated.', 'success');
+  };
+
+  const handleExportLogbookCsv = async () => {
+    if (archive.length === 0) {
+      onToast('No logbook entries this month to export.', 'info');
+      return;
+    }
+    const headers = ['Date', 'Mood (1-5)', 'Energy (1-5)', 'Activities', 'Key Takeaways', 'Blockers'];
+    const rows = archive.map((entry) => [
+      entry.logDate,
+      entry.moodScore,
+      entry.energyScore,
+      entry.activities,
+      entry.lessonsLearned,
+      entry.obstacles,
+    ]);
+    try {
+      const csv = buildCsv(headers, rows);
+      const { locationLabel } = await exportCsvFile(`lifeos-logbook-${yearMonth}.csv`, csv);
+      onToast(`Exported CSV: ${locationLabel}`, 'success');
+    } catch {
+      onToast('Failed to export logbook CSV.', 'error');
+    }
   };
 
   const trendPoints = useMemo(() => {
     const recent = archive.slice(0, 7).reverse();
     if (recent.length === 0) {
       return [
-        { label: '23', mood: 3, energy: 3 },
-        { label: '24', mood: 4, energy: 4 },
-        { label: '25', mood: moodScore, energy: energyScore },
+        { label: selectedDate.slice(8, 10), mood: moodScore, energy: energyScore },
       ];
     }
     return recent.map((entry) => ({
@@ -330,7 +331,7 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
       mood: entry.moodScore,
       energy: entry.energyScore,
     }));
-  }, [archive, moodScore, energyScore]);
+  }, [archive, selectedDate, moodScore, energyScore]);
 
   const charHintClass = (len: number) =>
     len >= 100 ? 'text-emerald-700 font-semibold' : 'text-[var(--text-secondary)]';
@@ -386,7 +387,7 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
           <div className="flex items-center justify-between">
             <button
               type="button"
-              aria-label="Bulan sebelumnya"
+              aria-label="Previous month"
               onClick={() => {
                 const prevMonth = shiftYearMonth(yearMonth, -1);
                 setSelectedDate(`${prevMonth}-01`);
@@ -400,7 +401,7 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
             </span>
             <button
               type="button"
-              aria-label="Bulan berikutnya"
+              aria-label="Next month"
               onClick={() => {
                 const nextMonth = shiftYearMonth(yearMonth, 1);
                 setSelectedDate(`${nextMonth}-01`);
@@ -612,19 +613,27 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
       {/* 7-Day Mood vs Energy Line Chart (Recharts) */}
       <ScrollReveal>
         <Card className="space-y-2 p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              Mood vs Energy Trend
-            </h2>
-            <div className="flex items-center gap-2 text-[10px] text-[var(--text-secondary)]">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[var(--brand-primary)]" /> Mood
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" /> Energy
-              </span>
-            </div>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            Mood vs Energy Trend
+          </h2>
+          <div className="flex items-center gap-2 text-[10px] text-[var(--text-secondary)]">
+            <button
+              type="button"
+              onClick={() => void handleExportLogbookCsv()}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2 py-0.5 font-semibold text-[var(--text-primary)]"
+            >
+              <Download className="h-3 w-3 text-[var(--brand-text)]" />
+              CSV
+            </button>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[var(--brand-primary)]" /> Mood
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[var(--brand-accent)]" /> Energy
+            </span>
           </div>
+        </div>
           <div className="h-36 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trendPoints} margin={{ top: 8, right: 8, left: -26, bottom: 0 }}>
@@ -678,6 +687,9 @@ export function LogbookPage({ onDataChanged, onToast }: LogbookPageProps) {
           </div>
         </Card>
       </ScrollReveal>
+
+      {/* Daily Habit Tracker + 21-day Heatmap */}
+      <HabitTrackerCard selectedDate={selectedDate} onToast={onToast} />
 
       {/* Confirm Clear All Text Sheet */}
       <BottomSheet

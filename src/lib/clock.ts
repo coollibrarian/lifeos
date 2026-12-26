@@ -1,3 +1,9 @@
+import {
+  SETTING_KEYS,
+  persistSetting,
+  readSettingSync,
+} from '@/lib/settingsStore';
+
 export interface ClockSettings {
   /** Whether the user explicitly enabled current device location lookup */
   locationEnabled: boolean;
@@ -31,11 +37,7 @@ export interface LocationLookupResult {
 export const CLOCK_STORAGE_KEY = 'lifeos_clock_v2';
 export const CUSTOM_TIMERS_STORAGE_KEY = 'lifeos_custom_timers_v1';
 
-export const DEFAULT_CUSTOM_TIMERS: CustomTimerPreset[] = [
-  { id: 'ct-deep', label: 'Deep Work', minutes: 45, seconds: 0 },
-  { id: 'ct-read', label: 'Reading', minutes: 20, seconds: 0 },
-  { id: 'ct-break', label: 'Short Break', minutes: 5, seconds: 0 },
-];
+export const DEFAULT_CUSTOM_TIMERS: CustomTimerPreset[] = [];
 
 export function getDeviceTimezone(): string {
   try {
@@ -55,7 +57,9 @@ export function getDefaultClockSettings(): ClockSettings {
 
 export function loadClockSettings(): ClockSettings {
   if (typeof window === 'undefined') return getDefaultClockSettings();
-  const raw = window.localStorage.getItem(CLOCK_STORAGE_KEY);
+  const raw =
+    readSettingSync(SETTING_KEYS.clockSettings) ??
+    window.localStorage.getItem(CLOCK_STORAGE_KEY);
   if (!raw) return getDefaultClockSettings();
   try {
     const parsed = JSON.parse(raw) as Partial<ClockSettings>;
@@ -75,12 +79,16 @@ export function loadClockSettings(): ClockSettings {
 
 export function saveClockSettings(settings: ClockSettings): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(CLOCK_STORAGE_KEY, JSON.stringify(settings));
+  const serialized = JSON.stringify(settings);
+  window.localStorage.setItem(CLOCK_STORAGE_KEY, serialized);
+  void persistSetting(SETTING_KEYS.clockSettings, serialized);
 }
 
 export function loadCustomTimers(): CustomTimerPreset[] {
   if (typeof window === 'undefined') return DEFAULT_CUSTOM_TIMERS;
-  const raw = window.localStorage.getItem(CUSTOM_TIMERS_STORAGE_KEY);
+  const raw =
+    readSettingSync(SETTING_KEYS.customTimers) ??
+    window.localStorage.getItem(CUSTOM_TIMERS_STORAGE_KEY);
   if (!raw) return DEFAULT_CUSTOM_TIMERS;
   try {
     const parsed = JSON.parse(raw) as CustomTimerPreset[];
@@ -92,7 +100,9 @@ export function loadCustomTimers(): CustomTimerPreset[] {
 
 export function saveCustomTimers(timers: CustomTimerPreset[]): void {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(CUSTOM_TIMERS_STORAGE_KEY, JSON.stringify(timers));
+  const serialized = JSON.stringify(timers);
+  window.localStorage.setItem(CUSTOM_TIMERS_STORAGE_KEY, serialized);
+  void persistSetting(SETTING_KEYS.customTimers, serialized);
 }
 
 /**

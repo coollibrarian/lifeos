@@ -3,6 +3,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 
 import { isValidStoreUrl } from '@/utils/url';
 import type {
+  AppSettingEntry,
   BackupInfo,
   CompleteItemWithFinanceInput,
   CreateTransactionInput,
@@ -11,6 +12,8 @@ import type {
   FinanceCategory,
   FocusStats,
   FocusTopic,
+  Habit,
+  HabitLog,
   PersonalItem,
   SaveFocusSessionInput,
   SavingGoal,
@@ -19,6 +22,7 @@ import type {
   UpsertDailyLogbookInput,
   UpsertFinanceCategoryInput,
   UpsertFocusTopicInput,
+  UpsertHabitInput,
   UpsertPersonalItemInput,
   UpsertSavingGoalInput,
   UpsertWalletInput,
@@ -38,7 +42,7 @@ export function isTauriRuntime(): boolean {
  */
 export async function openStoreUrl(url: string): Promise<void> {
   if (!isValidStoreUrl(url)) {
-    throw new Error('URL toko harus diawali http:// atau https://');
+    throw new Error('Store URL must start with http:// or https://');
   }
   if (isTauriRuntime()) {
     await openUrl(url.trim());
@@ -71,6 +75,10 @@ export async function upsertFinanceCategory(
   input: UpsertFinanceCategoryInput,
 ): Promise<FinanceCategory> {
   return invoke<FinanceCategory>('upsert_finance_category', { input });
+}
+
+export async function deleteFinanceCategory(categoryId: string): Promise<void> {
+  return invoke<void>('delete_finance_category', { categoryId });
 }
 
 export async function createTransaction(input: CreateTransactionInput): Promise<Transaction> {
@@ -167,4 +175,40 @@ export async function exportBackupZip(destinationPath: string): Promise<BackupIn
 
 export async function importBackupZip(zipPath: string): Promise<void> {
   return invoke<void>('import_backup_zip', { zipPath });
+}
+
+export async function exportTextFile(fileName: string, content: string): Promise<BackupInfo> {
+  return invoke<BackupInfo>('export_text_file', { fileName, content });
+}
+
+export async function getAllAppSettings(): Promise<AppSettingEntry[]> {
+  return invoke<AppSettingEntry[]>('get_all_app_settings');
+}
+
+export async function setAppSetting(key: string, value: string): Promise<void> {
+  return invoke<void>('set_app_setting', { key, value });
+}
+
+export async function deleteAppSetting(key: string): Promise<void> {
+  return invoke<void>('delete_app_setting', { key });
+}
+
+export async function listHabits(): Promise<Habit[]> {
+  return invoke<Habit[]>('list_habits');
+}
+
+export async function upsertHabit(input: UpsertHabitInput): Promise<Habit> {
+  return invoke<Habit>('upsert_habit', { input });
+}
+
+export async function deleteHabit(habitId: string): Promise<void> {
+  return invoke<void>('delete_habit', { habitId });
+}
+
+export async function listHabitLogs(startDate: string, endDate: string): Promise<HabitLog[]> {
+  return invoke<HabitLog[]>('list_habit_logs', { startDate, endDate });
+}
+
+export async function toggleHabitLog(habitId: string, logDate: string): Promise<boolean> {
+  return invoke<boolean>('toggle_habit_log', { habitId, logDate });
 }

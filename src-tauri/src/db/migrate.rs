@@ -7,10 +7,16 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: include_str!("../../migrations/0001_init.sql"),
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: include_str!("../../migrations/0001_init.sql"),
+    },
+    Migration {
+        version: 2,
+        sql: include_str!("../../migrations/0002_v1_0_5_features.sql"),
+    },
+];
 
 /// Runs all pending embedded SQLite migrations idempotently inside transactions.
 pub fn run_migrations(conn: &mut Connection) -> AppResult<()> {
@@ -62,19 +68,19 @@ mod tests {
                 r.get(0)
             })
             .expect("read schema version");
-        assert_eq!(version, 1);
+        assert_eq!(version, 2);
 
         let table_count: i64 = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN (
                     'wallets', 'finance_categories', 'transactions', 'saving_goals',
                     'personal_items', 'item_links', 'focus_topics', 'focus_sessions',
-                    'daily_logbooks'
+                    'daily_logbooks', 'app_settings', 'habits', 'habit_logs'
                 )",
                 [],
                 |r| r.get(0),
             )
             .expect("count tables");
-        assert_eq!(table_count, 9);
+        assert_eq!(table_count, 12);
     }
 }

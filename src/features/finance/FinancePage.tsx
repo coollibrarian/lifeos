@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   EyeOff,
   Wallet as WalletIcon,
@@ -22,8 +23,14 @@ import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
 import {
+  SETTING_KEYS,
+  persistSetting,
+  readSettingSync,
+} from '@/lib/settingsStore';
+import {
   allocateSavingGoal,
   createTransaction,
+  deleteFinanceCategory,
   deleteSavingGoal,
   deleteTransaction,
   deleteWallet,
@@ -39,6 +46,7 @@ import {
   upsertWallet,
 } from '@/lib/tauri';
 import { cn } from '@/lib/cn';
+import { buildCsv, exportCsvFile } from '@/utils/csv';
 import { clampRatio, formatIdr } from '@/utils/format';
 import { CategoryBreakdownBar, type CategorySlice } from './CategoryBreakdownBar';
 import { CashflowChart } from './CashflowChart';
@@ -81,106 +89,17 @@ const BUDGET_STORAGE_KEY = 'lifeos_monthly_budget_idr';
 const BUDGET_DAILY_KEY = 'lifeos_daily_budget_idr';
 const BUDGET_WEEKLY_KEY = 'lifeos_weekly_budget_idr';
 const BUDGET_DIST_STORAGE_KEY = 'lifeos_budget_distribution';
-const DEFAULT_MONTHLY_BUDGET_IDR = 1_500_000;
+const DEFAULT_MONTHLY_BUDGET_IDR = 0;
 
-const QUICK_PRESETS: QuickPreset[] = [
-  { id: 'p-bensin', label: 'Fuel', categoryId: 'cat-transport', amount: 30_000, note: 'Fuel refill' },
-  { id: 'p-makan', label: 'Lunch', categoryId: 'cat-food', amount: 25_000, note: 'Lunch' },
-  { id: 'p-parkir', label: 'Parking', categoryId: 'cat-transport', amount: 5_000, note: 'Parking' },
-  { id: 'p-kopi', label: 'Coffee', categoryId: 'cat-food', amount: 18_000, note: 'Coffee' },
-];
+const QUICK_PRESETS: QuickPreset[] = [];
 
-const MOCK_CATEGORIES: FinanceCategory[] = [
-  { id: 'cat-food', name: 'Food', type: 'expense', icon: 'utensils', color: '#e07a5f' },
-  { id: 'cat-transport', name: 'Transport', type: 'expense', icon: 'car', color: '#2f5d50' },
-  { id: 'cat-bills', name: 'Bills', type: 'expense', icon: 'receipt', color: '#eab308' },
-  { id: 'cat-other', name: 'Other', type: 'expense', icon: 'tag', color: '#64748b' },
-  { id: 'cat-salary', name: 'Salary', type: 'income', icon: 'briefcase', color: '#10b981' },
-];
+const MOCK_CATEGORIES: FinanceCategory[] = [];
 
-const MOCK_WALLETS: Wallet[] = [
-  {
-    id: 'w-cash',
-    name: 'Tunai',
-    type: 'cash',
-    initialBalance: 650_000,
-    currentBalance: 650_000,
-    isArchived: false,
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-  },
-  {
-    id: 'w-bank',
-    name: 'Bank Utama',
-    type: 'bank',
-    initialBalance: 4_200_000,
-    currentBalance: 4_200_000,
-    isArchived: false,
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-  },
-];
+const MOCK_WALLETS: Wallet[] = [];
 
-const MOCK_GOALS: SavingGoal[] = [
-  {
-    id: 'g-1',
-    name: 'Upgrade Laptop Kerja',
-    targetAmount: 12_000_000,
-    currentAmount: 4_500_000,
-    walletId: 'w-bank',
-    deadlineDate: '2027-06-01',
-    status: 'active',
-    createdAt: '2026-12-01T00:00:00Z',
-    updatedAt: '2026-12-01T00:00:00Z',
-  },
-];
+const MOCK_GOALS: SavingGoal[] = [];
 
-const MOCK_TXS: Transaction[] = [
-  {
-    id: 'tx-1',
-    walletId: 'w-cash',
-    toWalletId: null,
-    categoryId: 'cat-food',
-    type: 'expense',
-    amount: 32_000,
-    note: 'Makan siang',
-    transactedAt: '2026-12-25T12:10:00Z',
-    createdAt: '2026-12-25T12:10:00Z',
-  },
-  {
-    id: 'tx-2',
-    walletId: 'w-cash',
-    toWalletId: null,
-    categoryId: 'cat-transport',
-    type: 'expense',
-    amount: 25_000,
-    note: 'Bensin harian',
-    transactedAt: '2026-12-25T08:15:00Z',
-    createdAt: '2026-12-25T08:15:00Z',
-  },
-  {
-    id: 'tx-3',
-    walletId: 'w-bank',
-    toWalletId: null,
-    categoryId: 'cat-salary',
-    type: 'income',
-    amount: 6_500_000,
-    note: 'Gaji bulanan',
-    transactedAt: '2026-12-24T09:00:00Z',
-    createdAt: '2026-12-24T09:00:00Z',
-  },
-  {
-    id: 'tx-4',
-    walletId: 'w-bank',
-    toWalletId: null,
-    categoryId: 'cat-other',
-    type: 'expense',
-    amount: 45_000,
-    note: 'Kebutuhan meja',
-    transactedAt: '2026-12-24T17:30:00Z',
-    createdAt: '2026-12-24T17:30:00Z',
-  },
-];
+const MOCK_TXS: Transaction[] = [];
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -232,16 +151,28 @@ function getDaysRemainingInMonth(yearMonth: string, todayStr: string): number {
 
 function readStoredBudget(): number {
   if (typeof window === 'undefined') return DEFAULT_MONTHLY_BUDGET_IDR;
-  const raw = window.localStorage.getItem(BUDGET_STORAGE_KEY);
+  const raw =
+    readSettingSync(SETTING_KEYS.monthlyBudgetIdr) ??
+    window.localStorage.getItem(BUDGET_STORAGE_KEY);
   const parsed = raw ? Number.parseInt(raw, 10) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MONTHLY_BUDGET_IDR;
 }
 
 function readStoredBudgetDist(): BudgetDistribution {
   if (typeof window === 'undefined') return 'monthly';
-  const raw = window.localStorage.getItem(BUDGET_DIST_STORAGE_KEY);
+  const raw =
+    readSettingSync(SETTING_KEYS.budgetDistribution) ??
+    window.localStorage.getItem(BUDGET_DIST_STORAGE_KEY);
   return raw === 'daily' || raw === 'weekly' || raw === 'monthly' ? raw : 'monthly';
 }
+
+const STARTER_CATEGORIES: Array<Omit<FinanceCategory, 'id'>> = [
+  { name: 'Food', type: 'expense', icon: 'utensils', color: '#e07a5f' },
+  { name: 'Transport', type: 'expense', icon: 'car', color: '#2f5d50' },
+  { name: 'Bills', type: 'expense', icon: 'receipt', color: '#eab308' },
+  { name: 'Shopping', type: 'expense', icon: 'shopping', color: '#8b5cf6' },
+  { name: 'Salary', type: 'income', icon: 'briefcase', color: '#10b981' },
+];
 
 export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -256,7 +187,9 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const [monthlyBudgetIdr, setMonthlyBudgetIdr] = useState<number>(readStoredBudget);
   const [dailyBudgetIdr, setDailyBudgetIdr] = useState<number>(() => {
     if (typeof window === 'undefined') return Math.round(DEFAULT_MONTHLY_BUDGET_IDR / 30);
-    const raw = window.localStorage.getItem(BUDGET_DAILY_KEY);
+    const raw =
+      readSettingSync(SETTING_KEYS.dailyBudgetIdr) ??
+      window.localStorage.getItem(BUDGET_DAILY_KEY);
     const parsed = raw ? Number.parseInt(raw, 10) : NaN;
     return Number.isFinite(parsed) && parsed > 0
       ? parsed
@@ -264,7 +197,9 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   });
   const [weeklyBudgetIdr, setWeeklyBudgetIdr] = useState<number>(() => {
     if (typeof window === 'undefined') return Math.round(DEFAULT_MONTHLY_BUDGET_IDR / 4);
-    const raw = window.localStorage.getItem(BUDGET_WEEKLY_KEY);
+    const raw =
+      readSettingSync(SETTING_KEYS.weeklyBudgetIdr) ??
+      window.localStorage.getItem(BUDGET_WEEKLY_KEY);
     const parsed = raw ? Number.parseInt(raw, 10) : NaN;
     return Number.isFinite(parsed) && parsed > 0
       ? parsed
@@ -291,6 +226,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const [isCategorySheetOpen, setIsCategorySheetOpen] = useState(false);
 
   // Custom category form state
+  const [editingCategory, setEditingCategory] = useState<FinanceCategory | null>(null);
   const [catName, setCatName] = useState('');
   const [catType, setCatType] = useState<'expense' | 'income'>('expense');
   const [catIcon, setCatIcon] = useState('shopping');
@@ -482,6 +418,15 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         categories.find((c) => c.type === (type === 'income' ? 'income' : 'expense'))?.id ??
         '',
     );
+    const activeWallets = wallets.filter((w) => !w.isArchived);
+    const nextWalletId =
+      activeWallets.find((w) => w.id === txWalletId)?.id ?? activeWallets[0]?.id ?? '';
+    const nextToWalletId =
+      activeWallets.find((w) => w.id !== nextWalletId && w.id === txToWalletId)?.id ??
+      activeWallets.find((w) => w.id !== nextWalletId)?.id ??
+      '';
+    setTxWalletId(nextWalletId);
+    setTxToWalletId(nextToWalletId);
     setIsTxSheetOpen(true);
   };
 
@@ -499,15 +444,15 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
   const handleSaveTransaction = async () => {
     const parsedAmount = Number.parseInt(txAmount.replace(/\D/g, ''), 10);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      onToast('Nominal harus lebih dari Rp 0.', 'error');
+      onToast('Amount must be greater than Rp 0.', 'error');
       return;
     }
     if (!txWalletId) {
-      onToast('Pilih dompet terlebih dahulu.', 'error');
+      onToast('Please select a wallet first.', 'error');
       return;
     }
     if (txType === 'transfer' && (!txToWalletId || txToWalletId === txWalletId)) {
-      onToast('Dompet tujuan transfer harus berbeda.', 'error');
+      onToast('Destination wallet must be different.', 'error');
       return;
     }
 
@@ -566,7 +511,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         await loadData();
         onDataChanged();
       } catch {
-        onToast('Gagal menyimpan transaksi.', 'error');
+        onToast('Failed to save transaction.', 'error');
         return;
       }
     } else {
@@ -604,7 +549,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
     setTxNote('');
     setEditingTx(null);
     setIsTxSheetOpen(false);
-    onToast('Transaksi berhasil dicatat.', 'success');
+    onToast('Transaction recorded.', 'success');
   };
 
   const handleDeleteTx = async (txId: string) => {
@@ -681,10 +626,11 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       );
       onDataChanged();
     } else {
+      const id = `w-${Date.now()}`;
       setWallets((prev) => [
         ...prev,
         {
-          id: `w-${Date.now()}`,
+          id,
           name: walletName.trim(),
           type: walletType,
           initialBalance: initial,
@@ -694,6 +640,9 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           updatedAt: new Date().toISOString(),
         },
       ]);
+      if (!txWalletId) {
+        setTxWalletId(id);
+      }
       onDataChanged();
     }
     setEditingWallet(null);
@@ -828,7 +777,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
     if (!allocatingGoal) return;
     const delta = Number.parseInt(allocateAmount.replace(/\D/g, ''), 10);
     if (!Number.isFinite(delta) || delta <= 0) {
-      onToast('Nominal alokasi harus lebih dari Rp 0.', 'error');
+      onToast('Allocation amount must be greater than Rp 0.', 'error');
       return;
     }
     if (isTauriRuntime()) {
@@ -836,7 +785,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         await allocateSavingGoal(allocatingGoal.id, delta);
         await loadData();
       } catch {
-        onToast('Gagal mengalokasikan dana.', 'error');
+        onToast('Failed to allocate funds.', 'error');
         return;
       }
     } else {
@@ -850,7 +799,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
     }
     setAllocateAmount('');
     setAllocatingGoal(null);
-    onToast('Alokasi pos tabungan diperbarui.', 'success');
+    onToast('Saving goal allocation updated.', 'success');
   };
 
   const handleSaveBudget = () => {
@@ -880,8 +829,30 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       window.localStorage.setItem(BUDGET_STORAGE_KEY, String(parsedMonthly));
       window.localStorage.setItem(BUDGET_DIST_STORAGE_KEY, budgetDistDraft);
     }
+    void persistSetting(SETTING_KEYS.dailyBudgetIdr, String(finalDaily));
+    void persistSetting(SETTING_KEYS.weeklyBudgetIdr, String(finalWeekly));
+    void persistSetting(SETTING_KEYS.monthlyBudgetIdr, String(parsedMonthly));
+    void persistSetting(SETTING_KEYS.budgetDistribution, budgetDistDraft);
     setIsBudgetSheetOpen(false);
     onToast('Budget limits saved.', 'success');
+  };
+
+  const openAddCategorySheet = () => {
+    setEditingCategory(null);
+    setCatName('');
+    setCatType('expense');
+    setCatIcon('shopping');
+    setCatColor(CATEGORY_COLOR_OPTIONS[0]);
+    setIsCategorySheetOpen(true);
+  };
+
+  const openEditCategorySheet = (cat: FinanceCategory) => {
+    setEditingCategory(cat);
+    setCatName(cat.name);
+    setCatType(cat.type);
+    setCatIcon(cat.icon);
+    setCatColor(cat.color);
+    setIsCategorySheetOpen(true);
   };
 
   const handleSaveCategory = async () => {
@@ -889,20 +860,31 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       onToast('Category name is required.', 'error');
       return;
     }
+    const wasEditing = editingCategory !== null;
     if (isTauriRuntime()) {
       try {
-        const created = await upsertFinanceCategory({
+        const saved = await upsertFinanceCategory({
+          id: editingCategory?.id,
           name: catName.trim(),
           type: catType,
           icon: catIcon,
           color: catColor,
         });
         await loadData();
-        setTxCategoryId(created.id);
+        setTxCategoryId(saved.id);
       } catch {
         onToast('Failed to save category.', 'error');
         return;
       }
+    } else if (editingCategory) {
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.id === editingCategory.id
+            ? { ...c, name: catName.trim(), type: catType, icon: catIcon, color: catColor }
+            : c,
+        ),
+      );
+      setTxCategoryId(editingCategory.id);
     } else {
       const id = `cat-${Date.now()}`;
       setCategories((prev) => [
@@ -917,9 +899,78 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       ]);
       setTxCategoryId(id);
     }
+    setEditingCategory(null);
     setCatName('');
     setIsCategorySheetOpen(false);
-    onToast('Category added.', 'success');
+    onToast(wasEditing ? 'Category updated.' : 'Category added.', 'success');
+  };
+
+  const handleDeleteCategory = async (cat: FinanceCategory) => {
+    if (isTauriRuntime()) {
+      try {
+        await deleteFinanceCategory(cat.id);
+        await loadData();
+      } catch {
+        onToast('Failed to delete category.', 'error');
+        return;
+      }
+    } else {
+      setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+      setTransactions((prev) =>
+        prev.map((tx) => (tx.categoryId === cat.id ? { ...tx, categoryId: null } : tx)),
+      );
+    }
+    setEditingCategory(null);
+    setIsCategorySheetOpen(false);
+    onToast('Category deleted.', 'info');
+  };
+
+  const handleSeedStarterCategories = async () => {
+    if (isTauriRuntime()) {
+      try {
+        for (const item of STARTER_CATEGORIES) {
+          await upsertFinanceCategory(item);
+        }
+        await loadData();
+      } catch {
+        onToast('Failed to add starter categories.', 'error');
+        return;
+      }
+    } else {
+      const now = Date.now();
+      const seeded: FinanceCategory[] = STARTER_CATEGORIES.map((item, idx) => ({
+        ...item,
+        id: `cat-starter-${now}-${idx}`,
+      }));
+      setCategories((prev) => [...prev, ...seeded]);
+      if (seeded[0]) setTxCategoryId(seeded[0].id);
+    }
+    onToast('Starter categories added.', 'success');
+  };
+
+  const handleExportTransactionsCsv = async () => {
+    const source = monthTransactions.length > 0 ? monthTransactions : transactions;
+    if (source.length === 0) {
+      onToast('No transactions available to export.', 'info');
+      return;
+    }
+    const headers = ['Date', 'Type', 'Amount (IDR)', 'Category', 'Wallet', 'To Wallet', 'Note'];
+    const rows = source.map((tx) => [
+      tx.transactedAt.slice(0, 10),
+      tx.type,
+      tx.amount,
+      tx.categoryId ? categoryMap.get(tx.categoryId)?.name ?? '' : '',
+      walletMap.get(tx.walletId) ?? '',
+      tx.toWalletId ? walletMap.get(tx.toWalletId) ?? '' : '',
+      tx.note ?? '',
+    ]);
+    try {
+      const csv = buildCsv(headers, rows);
+      const { locationLabel } = await exportCsvFile(`lifeos-finance-${selectedMonth}.csv`, csv);
+      onToast(`Exported CSV: ${locationLabel}`, 'success');
+    } catch {
+      onToast('Failed to export finance CSV.', 'error');
+    }
   };
 
   return (
@@ -1091,8 +1142,19 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
             Wallet
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
-          {wallets.filter((w) => !w.isArchived).map((wallet) => (
+        {wallets.filter((w) => !w.isArchived).length === 0 ? (
+          <Card className="flex flex-col items-center gap-2 p-4 text-center">
+            <p className="text-xs text-[var(--text-secondary)]">
+              No wallets yet. Add a cash, bank, or e-wallet account to start tracking.
+            </p>
+            <Button variant="secondary" onClick={openAddWalletSheet} className="min-h-[34px] text-xs">
+              <Plus className="h-3.5 w-3.5" />
+              Add First Wallet
+            </Button>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-2 gap-2.5">
+            {wallets.filter((w) => !w.isArchived).map((wallet) => (
             <Card key={wallet.id} className="space-y-2 p-3.5">
               <div className="flex items-start justify-between gap-1">
                 <div className="flex min-w-0 items-center gap-1.5 text-xs text-[var(--text-secondary)]">
@@ -1125,7 +1187,8 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
               </p>
             </Card>
           ))}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Sinking Funds (Pos Tabungan) */}
@@ -1143,7 +1206,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
         {goals.length === 0 ? (
           <Card className="p-4 text-center text-xs text-[var(--text-secondary)]">
-            Belum ada pos tabungan. Tekan + Pos untuk membuat target baru.
+            No saving goals yet. Tap + Goal to create a new target.
           </Card>
         ) : (
           goals.map((goal) => {
@@ -1218,35 +1281,49 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         )}
       </div>
 
-      {/* Categories Section (with custom 2D icons) */}
+      {/* Categories Section (with custom 2D icons, edit/delete, and optional starter pack) */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Categories</h2>
           <button
             type="button"
-            onClick={() => {
-              setCatName('');
-              setCatType('expense');
-              setCatIcon('shopping');
-              setIsCategorySheetOpen(true);
-            }}
+            onClick={openAddCategorySheet}
             className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-3 text-xs font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5 text-[var(--brand-text)]" />
             Category
           </button>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {categories.map((cat) => (
-            <span
-              key={cat.id}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)]"
-            >
-              <CategoryIcon icon={cat.icon} color={cat.color} className="h-4 w-4" />
-              <span>{cat.name}</span>
-            </span>
-          ))}
-        </div>
+        {categories.length === 0 ? (
+          <Card className="flex flex-col items-center gap-2.5 p-4 text-center">
+            <p className="text-xs text-[var(--text-secondary)]">
+              No categories yet. Create your own or load starter categories.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" onClick={openAddCategorySheet} className="min-h-[34px] text-xs">
+                <Plus className="h-3.5 w-3.5" />
+                Add Custom
+              </Button>
+              <Button onClick={() => void handleSeedStarterCategories()} className="min-h-[34px] text-xs">
+                Add Starter Categories
+              </Button>
+            </div>
+          </Card>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => openEditCategorySheet(cat)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition active:scale-[0.97]"
+              >
+                <CategoryIcon icon={cat.icon} color={cat.color} className="h-4 w-4" />
+                <span>{cat.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Category Breakdown Recharts Donut */}
@@ -1281,21 +1358,32 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         ))}
       </div>
 
-      {/* Recent Transactions + Monthly Recap */}
+      {/* Recent Transactions + Monthly Recap + CSV Export */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">Recent Transactions</h2>
-          <button
-            type="button"
-            aria-label="Search transactions"
-            onClick={() => {
-              setShowSearch((prev) => !prev);
-              if (showSearch) setSearchQuery('');
-            }}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-          >
-            {showSearch ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Export transactions CSV"
+              onClick={() => void handleExportTransactionsCsv()}
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              <Download className="h-3.5 w-3.5 text-[var(--brand-text)]" />
+              CSV
+            </button>
+            <button
+              type="button"
+              aria-label="Search transactions"
+              onClick={() => {
+                setShowSearch((prev) => !prev);
+                if (showSearch) setSearchQuery('');
+              }}
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+            >
+              {showSearch ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
 
         {/* Monthly Recap Strip */}
@@ -1331,7 +1419,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari catatan, kategori, atau dompet..."
+            placeholder="Search notes, categories, or wallets..."
             className="min-h-[40px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs outline-none"
           />
         ) : null}
@@ -1361,7 +1449,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
 
         {groupedTransactions.length === 0 ? (
           <Card className="p-4 text-center text-xs text-[var(--text-secondary)]">
-            Tidak ada transaksi yang cocok pada bulan ini.
+            No matching transactions for this month.
           </Card>
         ) : (
           groupedTransactions.map(([dateKey, group]) => (
@@ -1385,11 +1473,11 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
                     : tx.type === 'expense'
                       ? 'text-[var(--color-danger)]'
                       : 'text-[var(--color-info)]';
-                const walletNameText = walletMap.get(tx.walletId) ?? 'Dompet';
+                const walletNameText = walletMap.get(tx.walletId) ?? 'Wallet';
                 const metaText =
                   tx.type === 'transfer'
-                    ? `${walletNameText} → ${walletMap.get(tx.toWalletId ?? '') ?? 'Tujuan'}`
-                    : `${tx.categoryId ? categoryMap.get(tx.categoryId)?.name ?? 'Umum' : 'Umum'} • ${walletNameText}`;
+                    ? `${walletNameText} → ${walletMap.get(tx.toWalletId ?? '') ?? 'Destination'}`
+                    : `${tx.categoryId ? categoryMap.get(tx.categoryId)?.name ?? 'General' : 'General'} • ${walletNameText}`;
                 const matchedCategory = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
                 return (
                   <button
@@ -1438,8 +1526,8 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       {/* Quick Transaction / Edit Sheet */}
       <BottomSheet
         open={isTxSheetOpen}
-        title={editingTx ? 'Detail / Ubah Transaksi' : 'Catat Transaksi Cepat'}
-        subtitle="Nominal disimpan sebagai bilangan bulat Rupiah"
+        title={editingTx ? 'Transaction Details / Edit' : 'Quick Transaction'}
+        subtitle="Amounts are stored as whole integer Rupiah"
         onClose={() => {
           setIsTxSheetOpen(false);
           setEditingTx(null);
@@ -1448,14 +1536,20 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         <div className="space-y-3.5">
           <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--bg-surface-muted)] p-1">
             {([
-              { id: 'expense', label: 'Keluar' },
-              { id: 'income', label: 'Masuk' },
+              { id: 'expense', label: 'Expense' },
+              { id: 'income', label: 'Income' },
               { id: 'transfer', label: 'Transfer' },
             ] as const).map((option) => (
               <button
                 key={option.id}
                 type="button"
-                onClick={() => setTxType(option.id)}
+                onClick={() => {
+                  setTxType(option.id);
+                  if (option.id !== 'transfer') {
+                    const matchedCat = categories.find((c) => c.type === option.id);
+                    setTxCategoryId(matchedCat?.id ?? '');
+                  }
+                }}
                 className={cn(
                   'min-h-[38px] rounded-lg text-xs font-semibold transition',
                   txType === option.id
@@ -1469,7 +1563,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           </div>
 
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Nominal</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Amount</span>
             <div className="mt-1 flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3">
               <span className="text-sm font-semibold text-[var(--text-secondary)]">Rp</span>
               <input
@@ -1484,13 +1578,32 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           </label>
 
           {txType !== 'transfer' ? (
-            <label className="block">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">Kategori</span>
+            <div className="block">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">Category</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCategory(null);
+                    setCatName('');
+                    setCatType(txType === 'income' ? 'income' : 'expense');
+                    setCatIcon(txType === 'income' ? 'briefcase' : 'shopping');
+                    setIsCategorySheetOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] transition active:scale-[0.97]"
+                >
+                  <Plus className="h-3 w-3 text-[var(--brand-text)]" />
+                  <span>Category</span>
+                </button>
+              </div>
               <select
                 value={txCategoryId}
                 onChange={(e) => setTxCategoryId(e.target.value)}
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none"
               >
+                {categories.filter((c) => c.type === txType).length === 0 ? (
+                  <option value="">No {txType} category yet — tap + Category</option>
+                ) : null}
                 {categories
                   .filter((c) => c.type === txType)
                   .map((c) => (
@@ -1499,18 +1612,21 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
                     </option>
                   ))}
               </select>
-            </label>
+            </div>
           ) : null}
 
           <label className="block">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
-              {txType === 'transfer' ? 'Dari Dompet' : 'Dompet'}
+              {txType === 'transfer' ? 'From Wallet' : 'Wallet'}
             </span>
             <select
               value={txWalletId}
               onChange={(e) => setTxWalletId(e.target.value)}
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none"
             >
+              {wallets.length === 0 ? (
+                <option value="">No wallet yet — create one first</option>
+              ) : null}
               {wallets.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name} ({formatIdr(w.currentBalance)})
@@ -1521,13 +1637,16 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
 
           {txType === 'transfer' ? (
             <label className="block">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">Ke Dompet</span>
+              <span className="text-xs font-medium text-[var(--text-secondary)]">To Wallet</span>
               <select
                 value={txToWalletId}
                 onChange={(e) => setTxToWalletId(e.target.value)}
                 className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none"
               >
-                {wallets.map((w) => (
+                {wallets.length === 0 ? (
+                <option value="">No wallet yet — create one first</option>
+              ) : null}
+              {wallets.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
                   </option>
@@ -1537,12 +1656,12 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
           ) : null}
 
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Catatan (opsional)</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Note (optional)</span>
             <input
               type="text"
               value={txNote}
               onChange={(e) => setTxNote(e.target.value)}
-              placeholder="Contoh: Makan siang / Gaji bulanan"
+              placeholder="e.g. Lunch / Monthly salary"
               className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] outline-none"
             />
           </label>
@@ -1712,7 +1831,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       {/* Allocate Saving Goal Sheet */}
       <BottomSheet
         open={allocatingGoal !== null}
-        title={`Alokasi — ${allocatingGoal?.name ?? ''}`}
+        title={`Allocate — ${allocatingGoal?.name ?? ''}`}
         subtitle={
           allocatingGoal
             ? `Terkumpul ${formatIdr(allocatingGoal.currentAmount)} dari ${formatIdr(allocatingGoal.targetAmount)}`
@@ -1722,7 +1841,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
       >
         <div className="space-y-3">
           <label className="block">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Nominal Tambahan (Rp)</span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">Additional Amount (Rp)</span>
             <input
               type="text"
               inputMode="numeric"
@@ -1733,7 +1852,7 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
             />
           </label>
           <Button fullWidth onClick={() => void handleAllocateGoal()}>
-            Tambahkan Alokasi
+            Add Allocation
           </Button>
         </div>
       </BottomSheet>
@@ -1840,12 +1959,15 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
         </div>
       </BottomSheet>
 
-      {/* Add Custom Category Sheet */}
+      {/* Add / Edit Custom Category Sheet */}
       <BottomSheet
         open={isCategorySheetOpen}
-        title="Add Custom Category"
+        title={editingCategory ? 'Edit Category' : 'Add Custom Category'}
         subtitle="Choose a name, type, 2D icon, and color"
-        onClose={() => setIsCategorySheetOpen(false)}
+        onClose={() => {
+          setIsCategorySheetOpen(false);
+          setEditingCategory(null);
+        }}
       >
         <div className="space-y-3.5">
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--bg-surface-muted)] p-1">
@@ -1918,9 +2040,21 @@ export function FinancePage({ onDataChanged, onToast }: FinancePageProps) {
             </div>
           </div>
 
-          <Button fullWidth onClick={() => void handleSaveCategory()}>
-            Save Category
-          </Button>
+          <div className="flex gap-2">
+            {editingCategory ? (
+              <Button
+                variant="secondary"
+                onClick={() => void handleDeleteCategory(editingCategory)}
+                className="border-red-500/30 bg-red-500/15 px-3.5 text-red-400"
+                aria-label="Delete category"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            ) : null}
+            <Button fullWidth onClick={() => void handleSaveCategory()}>
+              {editingCategory ? 'Save Changes' : 'Save Category'}
+            </Button>
+          </div>
         </div>
       </BottomSheet>
     </section>

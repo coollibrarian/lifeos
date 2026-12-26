@@ -341,6 +341,22 @@ pub fn upsert_finance_category(
 }
 
 #[tauri::command]
+pub fn delete_finance_category(state: State<'_, DbState>, category_id: String) -> AppResult<()> {
+    let mut conn = state.conn.lock().map_err(|_| AppError::StateLock)?;
+    let tx = conn.transaction()?;
+    tx.execute(
+        "UPDATE transactions SET category_id = NULL WHERE category_id = ?1",
+        params![category_id],
+    )?;
+    tx.execute(
+        "DELETE FROM finance_categories WHERE id = ?1",
+        params![category_id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn create_transaction(
     state: State<'_, DbState>,
     input: CreateTransactionInput,

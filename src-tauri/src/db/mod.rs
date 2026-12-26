@@ -29,6 +29,12 @@ impl DbState {
         fs::create_dir_all(&backups_dir)?;
 
         let db_path = app_data_dir.join(DB_FILE_NAME);
+        let pending_restore = backups_dir.join("pending_restore.db");
+        if pending_restore.exists() {
+            let _ = fs::remove_file(app_data_dir.join(format!("{DB_FILE_NAME}-wal")));
+            let _ = fs::remove_file(app_data_dir.join(format!("{DB_FILE_NAME}-shm")));
+            fs::rename(&pending_restore, &db_path)?;
+        }
         let mut conn = open_configured_connection(&db_path)?;
         migrate::run_migrations(&mut conn)?;
 

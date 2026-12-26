@@ -25,6 +25,8 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { ScrollReveal } from '@/components/shared/ScrollReveal';
+import { triggerLocalReminder } from '@/lib/reminders';
+import type { CustomTimerPreset } from '@/lib/clock';
 import {
   deleteFocusTopic,
   getFocusStats,
@@ -39,6 +41,8 @@ import { useBrownNoise } from './useBrownNoise';
 import type { FocusMode, FocusStats, FocusTopic } from '@/types';
 
 interface FocusPageProps {
+  customTimers?: CustomTimerPreset[];
+  soundAlert?: boolean;
   onDataChanged: () => void;
   onToast: (text: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -78,7 +82,12 @@ function formatClock(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
+export function FocusPage({
+  customTimers = [],
+  soundAlert = true,
+  onDataChanged,
+  onToast,
+}: FocusPageProps) {
   const [mode, setMode] = useState<FocusMode>('pomodoro');
   const [pomodoroMinutes, setPomodoroMinutes] = useState<number>(25);
   const [isBreakMode, setIsBreakMode] = useState<boolean>(false);
@@ -141,11 +150,18 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
             setIsRunning(false);
             if (!isBreakMode) {
               setIsBreakMode(true);
-              onToast('Session complete! Time for a short break.', 'success');
+              triggerLocalReminder('Focus Session Complete', 'Time for a short break.', {
+                sound: soundAlert,
+                onFallbackToast: () =>
+                  onToast('Session complete! Time for a short break.', 'success'),
+              });
               return breakMinutes * 60;
             }
             setIsBreakMode(false);
-            onToast('Break complete! Ready to focus again.', 'info');
+            triggerLocalReminder('Break Complete', 'Ready to focus again.', {
+              sound: soundAlert,
+              onFallbackToast: () => onToast('Break complete! Ready to focus again.', 'info'),
+            });
             return pomodoroMinutes * 60;
           }
           return prev - 1;
@@ -154,7 +170,7 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isRunning, mode, isBreakMode, breakMinutes, pomodoroMinutes, onToast]);
+  }, [isRunning, mode, isBreakMode, breakMinutes, pomodoroMinutes, soundAlert, onToast]);
 
   const topicMap = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
   const activeTopic = topicMap.get(selectedTopicId);
@@ -180,6 +196,14 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
     setSeconds(mins * 60);
   };
 
+  const handleStartCustomPreset = (preset: CustomTimerPreset) => {
+    const totalSecs = Math.max(1, preset.minutes * 60 + preset.seconds);
+    setIsRunning(false);
+    setIsBreakMode(false);
+    setPomodoroMinutes(Math.max(1, Math.round(totalSecs / 60)));
+    setSeconds(totalSecs);
+    onToast(`Timer loaded: ${preset.label}`, 'info');
+  };
   const handleStartBreak = (mins: number) => {
     setIsRunning(false);
     setIsBreakMode(true);
@@ -468,6 +492,21 @@ export function FocusPage({ onDataChanged, onToast }: FocusPageProps) {
                   />
                   m
                 </button>
+              </div>
+            ) : null}
+
+            {mode === 'pomodoro' && customTimers.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {customTimers.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleStartCustomPreset(preset)}
+                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[10px] font-medium text-[var(--text-primary)] tabular-nums"
+                  >
+                    {preset.label} ({preset.minutes}m{preset.seconds > 0 ? ` ${preset.seconds}s` : ''})
+                  </button>
+                ))}
               </div>
             ) : null}
 

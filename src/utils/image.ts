@@ -14,7 +14,7 @@ export async function compressImageToWebp(file: File): Promise<{
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+      el.onerror = () => reject(new Error('Failed to read image file.'));
       el.src = objectUrl;
     });
 
@@ -27,7 +27,7 @@ export async function compressImageToWebp(file: File): Promise<{
     canvas.height = targetH;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      throw new Error('Kanvas kompresi gambar tidak tersedia.');
+      throw new Error('Image compression canvas is unavailable.');
     }
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
@@ -35,7 +35,7 @@ export async function compressImageToWebp(file: File): Promise<{
       canvas.toBlob(
         (result) => {
           if (result) resolve(result);
-          else reject(new Error('Gagal mengonversi gambar ke WebP.'));
+          else reject(new Error('Failed to convert image to WebP.'));
         },
         'image/webp',
         WEBP_QUALITY,

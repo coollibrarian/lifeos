@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 
 import { renderTabIcon } from '@/components/ui/NavIcons';
 import { Toast, type ToastMessage } from '@/components/shared/Toast';
 import { LoadingScreen3D } from '@/components/shared/LoadingScreen3D';
+import { PinLockScreen } from '@/components/shared/PinLockScreen';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { MOCK_DASHBOARD_HERO_STATE } from '@/features/dashboard/mock';
 import { FinancePage } from '@/features/finance/FinancePage';
@@ -21,7 +22,18 @@ import {
   type ClockSettings,
   type CustomTimerPreset,
 } from '@/lib/clock';
-import { getDashboardHeroState, isTauriRuntime } from '@/lib/tauri';
+import { triggerLocalReminder } from '@/lib/reminders';
+import {
+  SETTING_KEYS,
+  loadBiometricEnabled,
+  loadReminderSettings,
+  persistSetting,
+  readSettingSync,
+  removeSetting,
+  syncSettingsFromSqlite,
+  type ReminderSettings,
+} from '@/lib/settingsStore';
+import { getDashboardHeroState, isTauriRuntime, listPersonalItems } from '@/lib/tauri';
 import { cn } from '@/lib/cn';
 import type { AppTab, DashboardHeroState } from '@/types';
 
@@ -55,8 +67,18 @@ export function App() {
   const [isUsingMockData, setIsUsingMockData] = useState<boolean>(!isTauriRuntime());
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isClockOpen, setIsClockOpen] = useState<boolean>(false);
+
   const [clockSettings, setClockSettings] = useState<ClockSettings>(loadClockSettings);
   const [customTimers, setCustomTimers] = useState<CustomTimerPreset[]>(loadCustomTimers);
+  const [reminderSettings, setReminderSettings] = useState<ReminderSettings>(loadReminderSettings);
+  const [pinHash, setPinHash] = useState<string | null>(() =>
+    readSettingSync(SETTING_KEYS.pinHash),
+  );
+  const [biometricEnabled, setBiometricEnabled] = useState<boolean>(loadBiometricEnabled);
+  const [isLocked, setIsLocked] = useState<boolean>(
+    () => readSettingSync(SETTING_KEYS.pinHash) !== null,
+  );
+
   const [now, setNow] = useState<Date>(() => new Date());
   const [activeTimerId, setActiveTimerId] = useState<string | null>(
     () => loadCustomTimers()[0]?.id ?? null,
@@ -72,6 +94,7 @@ export function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
   const [splashKey, setSplashKey] = useState<number>(0);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const hasCheckedWishlistRef = useRef<boolean>(false);
 
   const handleFinishSplash = useCallback(() => {
     setShowSplash(false);
@@ -98,6 +121,20 @@ export function App() {
     }, 2800);
   }, []);
 
+  // Hydrate persisted SQLite settings (budget, clock, timers, PIN, reminders)
+  useEffect(() => {
+    void syncSettingsFromSqlite().then((entries) => {
+      if (Object.keys(entries).length === 0) return;
+      setClockSettings(loadClockSettings());
+      setCustomTimers(loadCustomTimers());
+      setReminderSettings(loadReminderSettings());
+      setBiometricEnabled(loadBiometricEnabled());
+      const storedPin = entries[SETTING_KEYS.pinHash] ?? null;
+      setPinHash(storedPin);
+      if (storedPin) setIsLocked(true);
+    });
+  }, []);
+
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
@@ -109,16 +146,39 @@ export function App() {
       setActiveTimerSeconds((prev) => {
         if (prev <= 1) {
           setIsTimerRunning(false);
-          showToast('Custom timer finished!', 'success');
+          triggerLocalReminder('Custom Timer Complete', `${activeTimerLabel} finished.`, {
+            sound: reminderSettings.soundAlert,
+            onFallbackToast: () => showToast(`${activeTimerLabel} finished!`, 'success'),
+          });
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isTimerRunning, showToast]);
+  }, [isTimerRunning, activeTimerLabel, reminderSettings.soundAlert, showToast]);
 
   const clockSnapshot = getLocalClockSnapshot(now);
+
+  // Daily Logbook Reminder check (fires once per day at or after configured time)
+  useEffect(() => {
+    if (!reminderSettings.logbookEnabled || heroState.hasLogbookToday) return;
+    const todayKey = now.toISOString().slice(0, 10);
+    if (reminderSettings.lastLogbookNotifiedDate === todayKey) return;
+    const currentHm = clockSnapshot.timeText.slice(0, 5);
+    if (currentHm >= reminderSettings.logbookTime) {
+      const updated: ReminderSettings = {
+        ...reminderSettings,
+        lastLogbookNotifiedDate: todayKey,
+      };
+      setReminderSettings(updated);
+      void persistSetting(SETTING_KEYS.reminderSettings, JSON.stringify(updated));
+      triggerLocalReminder('Daily Logbook Reminder', "Take a minute to log today's reflection.", {
+        sound: reminderSettings.soundAlert,
+        onFallbackToast: (msg) => showToast(msg, 'info'),
+      });
+    }
+  }, [clockSnapshot.timeText, heroState.hasLogbookToday, now, reminderSettings, showToast]);
 
   const handleSaveClockSettings = useCallback((next: ClockSettings) => {
     setClockSettings(next);
@@ -128,6 +188,28 @@ export function App() {
   const handleSaveTimers = useCallback((next: CustomTimerPreset[]) => {
     setCustomTimers(next);
     saveCustomTimers(next);
+  }, []);
+
+  const handleSavePinHash = useCallback((nextHash: string | null) => {
+    setPinHash(nextHash);
+    if (nextHash) {
+      void persistSetting(SETTING_KEYS.pinHash, nextHash);
+    } else {
+      setIsLocked(false);
+      setBiometricEnabled(false);
+      void removeSetting(SETTING_KEYS.pinHash);
+      void removeSetting(SETTING_KEYS.biometricEnabled);
+    }
+  }, []);
+
+  const handleToggleBiometric = useCallback((enabled: boolean) => {
+    setBiometricEnabled(enabled);
+    void persistSetting(SETTING_KEYS.biometricEnabled, enabled ? 'true' : 'false');
+  }, []);
+
+  const handleSaveReminders = useCallback((next: ReminderSettings) => {
+    setReminderSettings(next);
+    void persistSetting(SETTING_KEYS.reminderSettings, JSON.stringify(next));
   }, []);
 
   const handleSelectTimerPreset = useCallback((preset: CustomTimerPreset) => {
@@ -157,14 +239,32 @@ export function App() {
       const next = await getDashboardHeroState();
       setHeroState(next);
       setIsUsingMockData(false);
+      if (reminderSettings.wishlistAlerts && !hasCheckedWishlistRef.current) {
+        hasCheckedWishlistRef.current = true;
+        const today = new Date().toISOString().slice(0, 10);
+        const items = await listPersonalItems('wishlist');
+        const readyCount = items.filter(
+          (i) => i.status === 'pending' && i.coolingOffUntil && i.coolingOffUntil <= today,
+        ).length;
+        if (readyCount > 0) {
+          triggerLocalReminder(
+            'Wishlist Ready',
+            `${readyCount} item(s) finished cooling-off review.`,
+            {
+              sound: reminderSettings.soundAlert,
+              onFallbackToast: (msg) => showToast(msg, 'info'),
+            },
+          );
+        }
+      }
     } catch {
       setHeroState(MOCK_DASHBOARD_HERO_STATE);
       setIsUsingMockData(true);
-      showToast('Failed to load local summary; showing sample data.', 'error');
+      showToast('Failed to load local summary; showing empty state.', 'error');
     } finally {
       setIsLoading(false);
     }
-  }, [showToast]);
+  }, [reminderSettings.soundAlert, reminderSettings.wishlistAlerts, showToast]);
 
   useEffect(() => {
     void refreshHeroState();
@@ -185,6 +285,13 @@ export function App() {
         theme={theme}
         onFinish={handleFinishSplash}
       />
+      {!showSplash && pinHash && isLocked ? (
+        <PinLockScreen
+          expectedHash={pinHash}
+          biometricEnabled={biometricEnabled}
+          onUnlock={() => setIsLocked(false)}
+        />
+      ) : null}
       <Toast toast={toast} />
 
       {/* Settings trigger button */}
@@ -219,7 +326,12 @@ export function App() {
         ) : activeTab === 'items' ? (
           <ItemsPage onDataChanged={() => void refreshHeroState()} onToast={showToast} />
         ) : activeTab === 'focus' ? (
-          <FocusPage onDataChanged={() => void refreshHeroState()} onToast={showToast} />
+          <FocusPage
+            customTimers={customTimers}
+            soundAlert={reminderSettings.soundAlert}
+            onDataChanged={() => void refreshHeroState()}
+            onToast={showToast}
+          />
         ) : (
           <LogbookPage onDataChanged={() => void refreshHeroState()} onToast={showToast} />
         )}
@@ -251,7 +363,14 @@ export function App() {
         open={isSettingsOpen}
         theme={theme}
         isUsingMockData={isUsingMockData}
+        hasPinLock={pinHash !== null}
+        biometricEnabled={biometricEnabled}
+        reminderSettings={reminderSettings}
         onToggleTheme={toggleTheme}
+        onSavePinHash={handleSavePinHash}
+        onToggleBiometric={handleToggleBiometric}
+        onLockNow={() => setIsLocked(true)}
+        onSaveReminders={handleSaveReminders}
         onClose={() => setIsSettingsOpen(false)}
         onToast={showToast}
       />

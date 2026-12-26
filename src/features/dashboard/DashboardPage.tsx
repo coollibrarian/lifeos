@@ -118,7 +118,7 @@ export function DashboardPage({
     : null;
 
   const focusPercent = Math.round(heroState.focusProgressRatio * 100);
-  const safeToSpend = Math.max(0, heroState.totalBalanceIdr - 4_500_000);
+  const safeToSpend = Math.max(0, heroState.totalBalanceIdr);
   const money = (val: number) => (hideBalance ? 'Rp ••••••' : formatIdr(val));
   const dashboardCashflowData = [
     { name: 'Income', value: heroState.monthlyIncomeIdr, fill: '#10b981' },
@@ -295,7 +295,9 @@ export function DashboardPage({
                 ) : null}
               </p>
               <p className="mt-0.5 truncate text-[10px] text-[var(--text-secondary)]">
-                Monitor 27&quot; • 5d cooling-off
+                {heroState.totalWishlistCount > 0
+                  ? `${heroState.highPriorityWishlistCount} high priority`
+                  : 'No wishlist items yet'}
               </p>
             </Card>
           </button>
@@ -315,7 +317,9 @@ export function DashboardPage({
                 {heroState.hasLogbookToday ? 'Completed today' : 'Not logged yet'}
               </p>
               <p className="mt-0.5 text-[10px] text-[var(--text-secondary)] tabular-nums">
-                Mood {heroState.moodScore}/5 • Energy 3/5
+                {heroState.hasLogbookToday
+                  ? `Mood ${heroState.moodScore}/5`
+                  : 'No entry logged yet'}
               </p>
             </Card>
           </button>
